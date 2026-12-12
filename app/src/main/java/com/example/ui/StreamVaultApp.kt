@@ -21,7 +21,9 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.Badge
@@ -65,8 +67,10 @@ import com.example.R
 import com.example.ads.BannerAdBar
 import com.example.data.DownloadCategory
 import com.example.data.MediaType
+import com.example.platforms.PlatformDetector
 import com.example.ui.navigation.AppRoute
 import com.example.ui.screens.BrowserScreen
+import com.example.ui.screens.ConnectedAccountsScreen
 import com.example.ui.screens.DownloadManagerScreen
 import com.example.ui.screens.DownloaderScreen
 import com.example.ui.screens.FileManagerScreen
@@ -74,6 +78,7 @@ import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MusicPlayerScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SocialPlatformsScreen
 import com.example.ui.screens.VideoPlayerScreen
 
 private data class PrimaryNavItem(
@@ -107,6 +112,7 @@ fun StreamVaultApp(
   val snackMessage by viewModel.snackMessage.collectAsStateWithLifecycle()
   val canRequestAds by viewModel.adConsentManager.canRequestAds.collectAsStateWithLifecycle()
   val isPrivacyOptionsRequired by viewModel.adConsentManager.isPrivacyOptionsRequired.collectAsStateWithLifecycle()
+  val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
 
   var isVideoFullscreen by rememberSaveable { mutableStateOf(false) }
 
@@ -132,7 +138,11 @@ fun StreamVaultApp(
 
   LaunchedEffect(sharedIncomingUrl) {
     if (!sharedIncomingUrl.isNullOrBlank()) {
-      navController.navigate(AppRoute.VideoDownloader(initialUrl = sharedIncomingUrl))
+      if (PlatformDetector.detectByUrl(sharedIncomingUrl) != null) {
+        navController.navigate(AppRoute.SocialPlatforms(initialUrl = sharedIncomingUrl))
+      } else {
+        navController.navigate(AppRoute.VideoDownloader(initialUrl = sharedIncomingUrl))
+      }
       onConsumeSharedUrl()
     }
   }
@@ -175,6 +185,8 @@ fun StreamVaultApp(
           title = {
             val titleRes =
               when {
+                currentDestination?.hasRoute<AppRoute.SocialPlatforms>() == true -> R.string.nav_social_platforms
+                currentDestination?.hasRoute<AppRoute.ConnectedAccounts>() == true -> R.string.nav_connected_accounts
                 currentDestination?.hasRoute<AppRoute.MusicDownloader>() == true -> R.string.nav_music_dl
                 currentDestination?.hasRoute<AppRoute.DownloadHistory>() == true -> R.string.nav_history
                 currentDestination?.hasRoute<AppRoute.VideoPlayer>() == true -> R.string.nav_video_player
@@ -281,6 +293,18 @@ fun StreamVaultApp(
             )
           }
           NavigationRailItem(
+            selected = currentDestination?.hasRoute<AppRoute.SocialPlatforms>() == true,
+            onClick = { navController.navigate(AppRoute.SocialPlatforms()) },
+            icon = { Icon(Icons.Filled.Public, contentDescription = null) },
+            label = { Text(stringResource(R.string.nav_social_platforms)) },
+          )
+          NavigationRailItem(
+            selected = currentDestination?.hasRoute<AppRoute.ConnectedAccounts>() == true,
+            onClick = { navController.navigate(AppRoute.ConnectedAccounts) },
+            icon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+            label = { Text(stringResource(R.string.social_manage_accounts)) },
+          )
+          NavigationRailItem(
             selected = currentDestination?.hasRoute<AppRoute.VideoPlayer>() == true,
             onClick = { navController.navigate(AppRoute.VideoPlayer()) },
             icon = { Icon(Icons.Filled.PlayCircle, contentDescription = null) },
@@ -320,6 +344,8 @@ fun StreamVaultApp(
               onInspectMusicUrl = { url ->
                 navController.navigate(AppRoute.MusicDownloader(initialUrl = url))
               },
+              onOpenSocialPlatforms = { navController.navigate(AppRoute.SocialPlatforms()) },
+              onOpenConnectedAccounts = { navController.navigate(AppRoute.ConnectedAccounts) },
               onOpenBrowser = { navController.navigate(AppRoute.Browser()) },
               onOpenDownloads = { navController.navigate(AppRoute.DownloadManager) },
               onOpenHistory = { navController.navigate(AppRoute.DownloadHistory) },
@@ -327,6 +353,63 @@ fun StreamVaultApp(
               onOpenVideoPlayer = { navController.navigate(AppRoute.VideoPlayer()) },
               onOpenMusicPlayer = { navController.navigate(AppRoute.MusicPlayer()) },
               onOpenSettings = { navController.navigate(AppRoute.Settings) },
+            )
+          }
+
+          composable<AppRoute.SocialPlatforms> { entry ->
+            val route = entry.toRoute<AppRoute.SocialPlatforms>()
+            SocialPlatformsScreen(
+              initialUrl = route.initialUrl,
+              probeState = probeState,
+              duplicatePrompt = duplicatePrompt,
+              platformAccounts = platformAccounts,
+              downloads = downloads,
+              onProbeUrl = viewModel::probeUrl,
+              onStartDownload = { probe, format, filename ->
+                viewModel.startDownload(probe, format, filename) {
+                  navController.navigate(AppRoute.DownloadManager)
+                }
+              },
+              onConfirmDuplicate = {
+                viewModel.confirmDuplicateDownload {
+                  navController.navigate(AppRoute.DownloadManager)
+                }
+              },
+              onDismissDuplicate = viewModel::dismissDuplicatePrompt,
+              onNavigateToDownloads = { navController.navigate(AppRoute.DownloadManager) },
+              onOpenInBrowser = { targetUrl ->
+                navController.navigate(AppRoute.Browser(initialUrl = targetUrl))
+              },
+              onOpenConnectedAccounts = { navController.navigate(AppRoute.ConnectedAccounts) },
+              onOpenHistory = { navController.navigate(AppRoute.DownloadHistory) },
+              onOpenMedia = { item ->
+                val uri = item.outputUri
+                if (!uri.isNullOrBlank()) {
+                  if (item.mediaType == MediaType.AUDIO) {
+                    navController.navigate(AppRoute.MusicPlayer(uriString = uri))
+                  } else {
+                    navController.navigate(AppRoute.VideoPlayer(uriString = uri))
+                  }
+                } else {
+                  navController.navigate(AppRoute.DownloadManager)
+                }
+              },
+            )
+          }
+
+          composable<AppRoute.ConnectedAccounts> {
+            LaunchedEffect(Unit) {
+              viewModel.refreshPlatformAccounts()
+            }
+            ConnectedAccountsScreen(
+              platformAccounts = platformAccounts,
+              onStartLogin = viewModel::startPlatformLogin,
+              onSaveClientId = viewModel::setPlatformClientId,
+              onDisconnect = viewModel::disconnectPlatform,
+              onOpenInBrowser = { url ->
+                navController.navigate(AppRoute.Browser(initialUrl = url))
+              },
+              onShowMessage = viewModel::showMessage,
             )
           }
 
@@ -515,6 +598,7 @@ fun StreamVaultApp(
               onOpenPrivacyOptions = { act ->
                 viewModel.adConsentManager.showPrivacyOptionsForm(act)
               },
+              onOpenConnectedAccounts = { navController.navigate(AppRoute.ConnectedAccounts) },
             )
           }
         }

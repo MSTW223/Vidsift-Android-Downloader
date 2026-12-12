@@ -24,7 +24,16 @@ class AppContainer(private val appContext: Context) {
   val storageManager: MediaStorageManager by lazy { MediaStorageManager(appContext) }
   val notificationManager: DownloadNotificationManager by lazy { DownloadNotificationManager(appContext) }
   val systemDownloadManagerHelper: SystemDownloadManagerHelper by lazy { SystemDownloadManagerHelper(appContext) }
-  val probeService: MediaProbeService by lazy { MediaProbeService() }
+  val encryptedTokenVault: com.example.platforms.EncryptedTokenVault by lazy {
+    com.example.platforms.EncryptedTokenVault(appContext)
+  }
+  val platformAuthManager: com.example.platforms.PlatformAuthenticationManager by lazy {
+    com.example.platforms.PlatformAuthenticationManager(appContext, encryptedTokenVault)
+  }
+  val socialPlatformRegistry: com.example.platforms.SocialPlatformRegistry by lazy {
+    com.example.platforms.SocialPlatformRegistry(platformAuthManager)
+  }
+  val probeService: MediaProbeService by lazy { MediaProbeService(socialRegistry = socialPlatformRegistry) }
   val downloadEngine: DownloadEngine by lazy { DownloadEngine(appContext) }
 
   val downloadRepository: DownloadRepository by lazy {

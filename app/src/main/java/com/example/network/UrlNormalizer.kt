@@ -84,6 +84,15 @@ object UrlNormalizer {
         host == "tinyurl.com" ||
         host == "goo.gl" ||
         host == "fb.com" ||
+        host == "pin.it" ||
+        host == "redd.it" ||
+        host == "dai.ly" ||
+        host == "vm.tiktok.com" ||
+        host == "vt.tiktok.com" ||
+        host == "l.likee.video" ||
+        host == "s.kwai.app" ||
+        host == "t.snapchat.com" ||
+        host == "instagr.am" ||
         path.contains("/share/") ||
         path.contains("/r/")
 

@@ -175,4 +175,46 @@
     <string name="common_delete">حذف</string>
     <string name="common_confirm_delete">هل تريد حذف هذا العنصر نهائياً؟</string>
     <string name="common_error">خطأ</string>
+
+    <!-- Social Platforms & Connected Accounts -->
+    <string name="nav_social_platforms">منصات التواصل</string>
+    <string name="nav_connected_accounts">الحسابات المرتبطة</string>
+    <string name="social_title">منصات التواصل الاجتماعي</string>
+    <string name="social_subtitle">تحليل روابط 14 منصة تواصل اجتماعي مع اختيار الصيغة والجودة ومحرك تنزيل موحد.</string>
+    <string name="social_manage_accounts">الحسابات</string>
+    <string name="social_url_hint">الصق رابط منشور من Facebook أو X أو Reddit أو Vimeo أو Pinterest أو TikTok…</string>
+    <string name="social_analyze_btn">تحليل الرابط</string>
+    <string name="social_detected_prefix">تم التعرف:</string>
+    <string name="social_all_platforms">المنصات المدعومة والمتكاملة (14)</string>
+    <string name="social_open_original">فتح في المنصة الأصلية</string>
+    <string name="social_connect_account">ربط الحساب</string>
+    <string name="social_recent_downloads">سجل التنزيلات</string>
+    <string name="social_empty_history">لا توجد تنزيلات مسجلة بعد. ستظهر تنزيلاتك هنا.</string>
+    <string name="social_status_public_media">عام / مصرح</string>
+    <string name="social_status_metadata_only">معاينة / سياسة</string>
+    <string name="social_status_browser_session">جلسة المتصفح</string>
+
+    <!-- Capability States -->
+    <string name="cap_supported">قابل للتنزيل</string>
+    <string name="cap_metadata_only">بيانات فقط</string>
+    <string name="cap_auth_required">يلزم تسجيل الدخول</string>
+    <string name="cap_permission_required">تتطلب صلاحية وصول</string>
+    <string name="cap_unsupported">غير مدعوم للتنزيل</string>
+    <string name="cap_drm_protected">محمي بـ DRM / سياسة المنصة</string>
+    <string name="cap_unavailable">غير متاح مؤقتاً</string>
+
+    <!-- Connected Accounts -->
+    <string name="accounts_title">الحسابات المرتبطة بالمنصات</string>
+    <string name="accounts_subtitle">إدارة رموز OAuth 2.0 الرسمية وجلسات المتصفح المصرح بها. لا يطلب StreamVault كلمات المرور ولا يقرأ بيانات تطبيقات أخرى.</string>
+    <string name="accounts_security_badge">مشفّر عبر Android Keystore AES-256-GCM</string>
+    <string name="accounts_connected">متصل</string>
+    <string name="accounts_not_connected">غير متصل</string>
+    <string name="accounts_expired">انتهت الجلسة</string>
+    <string name="accounts_connect_oauth">تسجيل دخول رسمي (OAuth)</string>
+    <string name="accounts_open_browser_login">تسجيل الدخول عبر المتصفح</string>
+    <string name="accounts_disconnect">إلغاء الربط</string>
+    <string name="accounts_configure_client_id">معرّف تطبيق OAuth (Client ID)</string>
+    <string name="accounts_client_id_hint">أدخل Client ID الرسمي الخاص بك (اختياري)</string>
+    <string name="accounts_save_client_id">حفظ</string>
+    <string name="accounts_no_auth_needed">لا يتطلب تسجيل دخول</string>
 </resources>

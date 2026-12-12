@@ -227,15 +227,19 @@ fun DownloaderScreen(
       is ProbeUiState.Error -> {
         item {
           val errorTitleRes =
-            when (probeState.failureKind) {
-              ProbeFailureKind.INVALID_URL -> R.string.downloader_err_invalid_url
-              ProbeFailureKind.REDIRECT_ERROR -> R.string.downloader_err_redirect
-              ProbeFailureKind.LOGIN_REQUIRED -> R.string.downloader_err_login_required
-              ProbeFailureKind.UNAVAILABLE -> R.string.downloader_err_unavailable
-              ProbeFailureKind.DRM_OR_POLICY -> R.string.downloader_err_policy
-              ProbeFailureKind.NO_MEDIA_FOUND -> R.string.downloader_err_no_media
-              ProbeFailureKind.NETWORK_ERROR -> R.string.downloader_err_network
-              null -> R.string.downloader_unsupported_title
+            when {
+              probeState.capability != null -> capabilityLabelRes(probeState.capability)
+              else ->
+                when (probeState.failureKind) {
+                  ProbeFailureKind.INVALID_URL -> R.string.downloader_err_invalid_url
+                  ProbeFailureKind.REDIRECT_ERROR -> R.string.downloader_err_redirect
+                  ProbeFailureKind.LOGIN_REQUIRED -> R.string.downloader_err_login_required
+                  ProbeFailureKind.UNAVAILABLE -> R.string.downloader_err_unavailable
+                  ProbeFailureKind.DRM_OR_POLICY -> R.string.downloader_err_policy
+                  ProbeFailureKind.NO_MEDIA_FOUND -> R.string.downloader_err_no_media
+                  ProbeFailureKind.NETWORK_ERROR -> R.string.downloader_err_network
+                  null -> R.string.downloader_unsupported_title
+                }
             }
           val errorIcon =
             when (probeState.failureKind) {
@@ -277,14 +281,23 @@ fun DownloaderScreen(
                       modifier = Modifier.size(width = 88.dp, height = 54.dp).clip(RoundedCornerShape(8.dp)),
                     )
                   }
-                  if (!probeState.title.isNullOrBlank()) {
-                    Text(
-                      text = probeState.title,
-                      style = MaterialTheme.typography.titleSmall,
-                      color = MaterialTheme.colorScheme.onErrorContainer,
-                      maxLines = 2,
-                      overflow = TextOverflow.Ellipsis,
-                    )
+                  Column(modifier = Modifier.weight(1f)) {
+                    if (!probeState.title.isNullOrBlank()) {
+                      Text(
+                        text = probeState.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                    if (!probeState.author.isNullOrBlank()) {
+                      Text(
+                        text = probeState.author,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                      )
+                    }
                   }
                 }
               }

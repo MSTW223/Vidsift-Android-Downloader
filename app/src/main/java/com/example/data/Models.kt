@@ -98,6 +98,10 @@ data class MediaProbeResult(
   val failureKind: ProbeFailureKind? = null,
   val resolvedUrl: String? = null,
   val requiresBrowserFallback: Boolean = false,
+  val socialPlatformId: com.example.platforms.SocialPlatformId? = null,
+  val capability: com.example.platforms.PlatformDownloadCapability? = null,
+  val author: String? = null,
+  val canOpenOriginalPlatform: Boolean = false,
 )
 
 data class DownloadRecord(

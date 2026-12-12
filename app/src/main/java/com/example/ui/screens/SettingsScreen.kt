@@ -66,6 +66,7 @@ fun SettingsScreen(
   onSetSafFolder: (String?, String?) -> Unit,
   onSetCustomAdUnits: (String, String, String) -> Unit,
   onOpenPrivacyOptions: (Activity) -> Unit,
+  onOpenConnectedAccounts: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val activity = context as? Activity
@@ -151,6 +152,28 @@ fun SettingsScreen(
                 modifier = Modifier.testTag("lang_chip_${lang.name.lowercase()}"),
               )
             }
+          }
+        }
+      }
+    }
+
+    item {
+      Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(16.dp),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.nav_connected_accounts), style = MaterialTheme.typography.titleMedium)
+          Text(
+            text = stringResource(R.string.accounts_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          OutlinedButton(
+            onClick = onOpenConnectedAccounts,
+            modifier = Modifier.fillMaxWidth().testTag("settings_connected_accounts_btn"),
+          ) {
+            Text(stringResource(R.string.nav_connected_accounts))
           }
         }
       }

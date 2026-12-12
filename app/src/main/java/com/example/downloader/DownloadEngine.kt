@@ -208,6 +208,13 @@ class DownloadEngine(
           }
         }
 
+        if (totalBytes > 0L && downloaded < totalBytes) {
+          return DownloadExecutionResult.Failed(
+            reason = "Stream closed prematurely after $downloaded of $totalBytes bytes.",
+            isRetryable = true,
+          )
+        }
+
         val finalTotal = if (totalBytes > 0L) totalBytes else downloaded
         onProgress(
           DownloadProgressUpdate(

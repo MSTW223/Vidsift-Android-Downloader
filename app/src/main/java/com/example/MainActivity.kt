@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -18,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AppLanguage
+import com.example.network.UrlNormalizer
 import com.example.ui.MainViewModel
 import com.example.ui.StreamVaultApp
 import com.example.ui.theme.StreamVaultTheme
@@ -32,7 +34,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    extractSharedUrl(intent)
+    handleIncomingIntent(intent)
 
     (application as StreamVaultApplication).container.adConsentManager.gatherConsentAndInitialize(this)
 
@@ -75,14 +77,24 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    extractSharedUrl(intent)
+    handleIncomingIntent(intent)
   }
 
-  private fun extractSharedUrl(intent: Intent?) {
-    if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+  private fun handleIncomingIntent(intent: Intent?) {
+    if (intent == null) return
+    val data: Uri? = intent.data
+    if (intent.action == Intent.ACTION_VIEW &&
+      data != null &&
+      data.scheme == "streamvault" &&
+      data.host == "oauth"
+    ) {
+      viewModel.handleOAuthCallback(data)
+      return
+    }
+    if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
       val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim() ?: return
-      val urlMatch = Regex("""https?://\S+""").find(sharedText)?.value ?: sharedText
-      incomingSharedUrl.value = urlMatch
+      val cleanUrl = UrlNormalizer.extractAndNormalize(sharedText).normalizedUrl ?: sharedText
+      incomingSharedUrl.value = cleanUrl
     }
   }
 }

@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface AppRoute {
   @Serializable data object Home : AppRoute
+  @Serializable data class SocialPlatforms(val initialUrl: String? = null) : AppRoute
+  @Serializable data object ConnectedAccounts : AppRoute
   @Serializable data class Browser(val initialUrl: String? = null) : AppRoute
   @Serializable data class VideoDownloader(val initialUrl: String? = null) : AppRoute
   @Serializable data class MusicDownloader(val initialUrl: String? = null) : AppRoute

@@ -18,8 +18,6 @@ object RestrictedPlatformPolicy {
       "hulu.com" to "Hulu streams are DRM-protected and cannot be downloaded.",
       "spotify.com" to "Spotify audio streams are DRM-encrypted and cannot be downloaded.",
       "music.apple.com" to "Apple Music streams are DRM-encrypted and cannot be downloaded.",
-      "instagram.com" to "Instagram requires authenticated private sessions and does not expose authorized public media downloads.",
-      "tiktok.com" to "TikTok does not expose an authorized direct media download endpoint via public URL.",
     )
 
   fun checkRestriction(url: String): String? {

@@ -3,11 +3,14 @@ package com.example.network
 import com.example.data.MediaPlatform
 import com.example.data.MediaProbeResult
 import com.example.data.ProbeFailureKind
+import com.example.platforms.PlatformDownloadCapability
+import com.example.platforms.SocialPlatformRegistry
 import com.example.utils.AppLogger
 import java.io.IOException
 
 class MediaProbeService(
   private val adapters: List<MediaSourceAdapter>? = null,
+  private val socialRegistry: SocialPlatformRegistry? = null,
 ) {
 
   private val resolvedAdapters: List<MediaSourceAdapter> by lazy {
@@ -42,6 +45,7 @@ class MediaProbeService(
         isSupported = false,
         unsupportedReason = "Too many cross-platform redirects while resolving URL.",
         failureKind = ProbeFailureKind.REDIRECT_ERROR,
+        capability = PlatformDownloadCapability.Unsupported,
       )
     }
 
@@ -55,6 +59,7 @@ class MediaProbeService(
         isSupported = false,
         unsupportedReason = normalized.errorMessage ?: "Invalid URL. Enter a valid http:// or https:// media URL.",
         failureKind = ProbeFailureKind.INVALID_URL,
+        capability = PlatformDownloadCapability.Unsupported,
       )
     }
 
@@ -69,7 +74,50 @@ class MediaProbeService(
         unsupportedReason = restrictionReason,
         failureKind = ProbeFailureKind.DRM_OR_POLICY,
         resolvedUrl = cleanUrl,
+        capability = PlatformDownloadCapability.DRMProtected,
       )
+    }
+
+    // Route recognized social platforms through modular PlatformResolvers when wired
+    if (adapters == null && socialRegistry != null) {
+      val socialResolver = socialRegistry.findResolver(cleanUrl)
+      if (socialResolver != null) {
+        return try {
+          AppLogger.d(
+            "Probe",
+            "Resolving [${socialResolver.descriptor.displayName}] ${UrlNormalizer.redactUrlForLog(cleanUrl)}",
+          )
+          val meta = socialResolver.resolve(cleanUrl, authManager = socialRegistry.authManager)
+          // If shortlink redirected to another external URL/platform outside this resolver, inspect recursively
+          if (meta.resolvedUrl != cleanUrl &&
+            socialRegistry.findResolver(meta.resolvedUrl)?.descriptor?.id != socialResolver.descriptor.id &&
+            !meta.isDownloadable &&
+            depth < 3
+          ) {
+            val reProbed = probeUrlInternal(meta.resolvedUrl, depth + 1)
+            if (reProbed.isSupported || reProbed.socialPlatformId != null) {
+              return reProbed.copy(sourceUrl = cleanUrl)
+            }
+          }
+          socialRegistry.toMediaProbeResult(meta)
+        } catch (e: IOException) {
+          AppLogger.e("Probe", "Network error resolving ${socialResolver.descriptor.displayName}", e)
+          MediaProbeResult(
+            sourceUrl = cleanUrl,
+            title = socialResolver.descriptor.displayName,
+            adapterName = "${socialResolver.descriptor.displayName} Adapter",
+            isSupported = false,
+            unsupportedReason = "Network error while inspecting URL: ${e.message ?: e.javaClass.simpleName}",
+            platform = normalized.platform,
+            failureKind = ProbeFailureKind.NETWORK_ERROR,
+            resolvedUrl = cleanUrl,
+            requiresBrowserFallback = true,
+            socialPlatformId = socialResolver.descriptor.id,
+            capability = PlatformDownloadCapability.TemporarilyUnavailable,
+            canOpenOriginalPlatform = true,
+          )
+        }
+      }
     }
 
     val adapter = resolvedAdapters.firstOrNull { it.canHandle(cleanUrl) }
@@ -83,6 +131,7 @@ class MediaProbeService(
         failureKind = ProbeFailureKind.NO_MEDIA_FOUND,
         resolvedUrl = cleanUrl,
         requiresBrowserFallback = true,
+        capability = PlatformDownloadCapability.Unsupported,
       )
 
     return try {
@@ -92,7 +141,10 @@ class MediaProbeService(
       )
       val result = adapter.probe(cleanUrl)
       if (!result.isSupported && result.isDrmProtected && result.failureKind == null) {
-        result.copy(failureKind = ProbeFailureKind.DRM_OR_POLICY)
+        result.copy(
+          failureKind = ProbeFailureKind.DRM_OR_POLICY,
+          capability = result.capability ?: PlatformDownloadCapability.DRMProtected,
+        )
       } else {
         result
       }
@@ -108,6 +160,7 @@ class MediaProbeService(
         failureKind = ProbeFailureKind.NETWORK_ERROR,
         resolvedUrl = cleanUrl,
         requiresBrowserFallback = normalized.platform in setOf(MediaPlatform.FACEBOOK, MediaPlatform.X_TWITTER, MediaPlatform.OPEN_WEB),
+        capability = PlatformDownloadCapability.TemporarilyUnavailable,
       )
     } catch (e: Exception) {
       AppLogger.e("Probe", "Probe failed for ${UrlNormalizer.redactUrlForLog(cleanUrl)}", e)
@@ -120,6 +173,7 @@ class MediaProbeService(
         platform = normalized.platform,
         failureKind = ProbeFailureKind.UNAVAILABLE,
         resolvedUrl = cleanUrl,
+        capability = PlatformDownloadCapability.TemporarilyUnavailable,
       )
     }
   }

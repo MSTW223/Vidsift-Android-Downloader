@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.StreamVaultApplication
@@ -17,6 +18,11 @@ import com.example.data.MediaFormatOption
 import com.example.data.MediaPlatform
 import com.example.data.MediaProbeResult
 import com.example.data.ProbeFailureKind
+import com.example.platforms.OAuthCallbackResult
+import com.example.platforms.OAuthLaunchResult
+import com.example.platforms.PlatformAccountState
+import com.example.platforms.PlatformDownloadCapability
+import com.example.platforms.SocialPlatformId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +43,10 @@ sealed interface ProbeUiState {
     val resolvedUrl: String? = null,
     val requiresBrowserFallback: Boolean = false,
     val platform: MediaPlatform? = null,
+    val socialPlatformId: SocialPlatformId? = null,
+    val capability: PlatformDownloadCapability? = null,
+    val author: String? = null,
+    val canOpenOriginalPlatform: Boolean = false,
   ) : ProbeUiState
 }
 
@@ -67,6 +77,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       initialValue = emptyList(),
     )
 
+  val platformAccounts: StateFlow<Map<SocialPlatformId, PlatformAccountState>> =
+    container.platformAuthManager.accountStates
+
   private val _probeState = MutableStateFlow<ProbeUiState>(ProbeUiState.Idle)
   val probeState: StateFlow<ProbeUiState> = _probeState.asStateFlow()
 
@@ -89,6 +102,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   init {
     refreshLocalFiles()
+    container.platformAuthManager.refreshAccountStates()
   }
 
   fun clearSnack() {
@@ -118,6 +132,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             resolvedUrl = result.resolvedUrl,
             requiresBrowserFallback = result.requiresBrowserFallback,
             platform = result.platform,
+            socialPlatformId = result.socialPlatformId,
+            capability = result.capability,
+            author = result.author,
+            canOpenOriginalPlatform = result.canOpenOriginalPlatform,
           )
         }
     }
@@ -125,6 +143,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun resetProbe() {
     _probeState.value = ProbeUiState.Idle
+  }
+
+  fun setPlatformClientId(platform: SocialPlatformId, clientId: String) {
+    container.platformAuthManager.setCustomClientId(platform, clientId)
+    _snackMessage.value = "OAuth Client ID saved"
+  }
+
+  fun startPlatformLogin(platform: SocialPlatformId): OAuthLaunchResult {
+    return container.platformAuthManager.startOfficialLogin(platform)
+  }
+
+  fun handleOAuthCallback(uri: Uri) {
+    viewModelScope.launch {
+      when (val res = container.platformAuthManager.handleOAuthCallback(uri)) {
+        is OAuthCallbackResult.Connected -> {
+          _snackMessage.value = "Connected: ${res.accountLabel}"
+        }
+        is OAuthCallbackResult.Failed -> {
+          _snackMessage.value = res.reason
+        }
+      }
+    }
+  }
+
+  fun disconnectPlatform(platform: SocialPlatformId) {
+    container.platformAuthManager.disconnect(platform)
+    _snackMessage.value = "Account disconnected"
+  }
+
+  fun refreshPlatformAccounts() {
+    container.platformAuthManager.refreshAccountStates()
   }
 
   fun startDownload(
