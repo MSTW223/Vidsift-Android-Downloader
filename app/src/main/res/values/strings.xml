@@ -58,6 +58,15 @@
     <string name="downloader_open_existing">Go to Downloads</string>
     <string name="downloader_unsupported_title">Source Not Supported</string>
     <string name="downloader_drm_badge">DRM / Protected</string>
+    <string name="downloader_err_invalid_url">Invalid Link</string>
+    <string name="downloader_err_redirect">Redirect Issue</string>
+    <string name="downloader_err_login_required">Login Required</string>
+    <string name="downloader_err_unavailable">Source Unavailable</string>
+    <string name="downloader_err_policy">Protected / Platform Restriction</string>
+    <string name="downloader_err_no_media">No Downloadable Media Found</string>
+    <string name="downloader_err_network">Network Connection Error</string>
+    <string name="downloader_open_in_browser">Open in Integrated Browser</string>
+    <string name="downloader_resolved_url">Resolved URL: %1$s</string>
 
     <!-- Browser -->
     <string name="browser_url_hint">Search or enter website URL…</string>

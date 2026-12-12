@@ -24,10 +24,12 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -50,15 +52,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.MediaFormatOption
 import com.example.data.MediaProbeResult
+import com.example.data.ProbeFailureKind
 import com.example.data.SampleMediaCatalog
 import com.example.ui.ProbeUiState
 import com.example.utils.FormatUtils
@@ -74,6 +80,7 @@ fun DownloaderScreen(
   onConfirmDuplicate: () -> Unit,
   onDismissDuplicate: () -> Unit,
   onNavigateToDownloads: () -> Unit,
+  onOpenInBrowser: (String) -> Unit = {},
 ) {
   var urlInput by rememberSaveable(audioFocusMode) { mutableStateOf(initialUrl.orEmpty()) }
   var selectedFormatId by remember { mutableStateOf<String?>(null) }
@@ -219,32 +226,83 @@ fun DownloaderScreen(
       }
       is ProbeUiState.Error -> {
         item {
+          val errorTitleRes =
+            when (probeState.failureKind) {
+              ProbeFailureKind.INVALID_URL -> R.string.downloader_err_invalid_url
+              ProbeFailureKind.REDIRECT_ERROR -> R.string.downloader_err_redirect
+              ProbeFailureKind.LOGIN_REQUIRED -> R.string.downloader_err_login_required
+              ProbeFailureKind.UNAVAILABLE -> R.string.downloader_err_unavailable
+              ProbeFailureKind.DRM_OR_POLICY -> R.string.downloader_err_policy
+              ProbeFailureKind.NO_MEDIA_FOUND -> R.string.downloader_err_no_media
+              ProbeFailureKind.NETWORK_ERROR -> R.string.downloader_err_network
+              null -> R.string.downloader_unsupported_title
+            }
+          val errorIcon =
+            when (probeState.failureKind) {
+              ProbeFailureKind.DRM_OR_POLICY, ProbeFailureKind.LOGIN_REQUIRED -> Icons.Filled.Lock
+              ProbeFailureKind.NETWORK_ERROR -> Icons.Filled.WifiOff
+              else ->
+                if (probeState.message.contains("DRM", true)) Icons.Filled.Lock else Icons.Filled.ErrorOutline
+            }
           Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
             modifier = Modifier.fillMaxWidth().testTag("downloader_error_card"),
           ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Icon(
-                  imageVector =
-                    if (probeState.message.contains("DRM", true)) Icons.Filled.Lock else Icons.Filled.ErrorOutline,
+                  imageVector = errorIcon,
                   contentDescription = null,
                   tint = MaterialTheme.colorScheme.onErrorContainer,
                 )
                 Text(
-                  text = stringResource(R.string.downloader_unsupported_title),
+                  text = stringResource(errorTitleRes),
                   style = MaterialTheme.typography.titleMedium,
                   color = MaterialTheme.colorScheme.onErrorContainer,
                 )
+              }
+              if (!probeState.title.isNullOrBlank() || !probeState.thumbnailUrl.isNullOrBlank()) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  if (!probeState.thumbnailUrl.isNullOrBlank()) {
+                    AsyncImage(
+                      model = probeState.thumbnailUrl,
+                      contentDescription = probeState.title,
+                      contentScale = ContentScale.Crop,
+                      modifier = Modifier.size(width = 88.dp, height = 54.dp).clip(RoundedCornerShape(8.dp)),
+                    )
+                  }
+                  if (!probeState.title.isNullOrBlank()) {
+                    Text(
+                      text = probeState.title,
+                      style = MaterialTheme.typography.titleSmall,
+                      color = MaterialTheme.colorScheme.onErrorContainer,
+                      maxLines = 2,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
               }
               Text(
                 text = probeState.message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
               )
+              if (probeState.requiresBrowserFallback && FormatUtils.isValidHttpUrl(probeState.resolvedUrl ?: probeState.url)) {
+                OutlinedButton(
+                  onClick = { onOpenInBrowser(probeState.resolvedUrl ?: probeState.url) },
+                  modifier = Modifier.fillMaxWidth().testTag("downloader_open_browser_btn"),
+                ) {
+                  Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(8.dp))
+                  Text(stringResource(R.string.downloader_open_in_browser))
+                }
+              }
             }
           }
         }
@@ -265,12 +323,38 @@ fun DownloaderScreen(
             shape = RoundedCornerShape(16.dp),
           ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              Text(probe.title, style = MaterialTheme.typography.titleLarge)
-              Text(
-                text = "${stringResource(R.string.downloader_adapter_label)}: ${probe.adapterName}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                if (!probe.thumbnailUrl.isNullOrBlank()) {
+                  AsyncImage(
+                    model = probe.thumbnailUrl,
+                    contentDescription = probe.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(width = 96.dp, height = 60.dp).clip(RoundedCornerShape(10.dp)),
+                  )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Text(probe.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                  Text(
+                    text = "${stringResource(R.string.downloader_adapter_label)}: ${probe.adapterName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+              if (!probe.resolvedUrl.isNullOrBlank() && probe.resolvedUrl != probe.sourceUrl) {
+                Text(
+                  text = stringResource(R.string.downloader_resolved_url, probe.resolvedUrl),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
               Surface(
                 shape = RoundedCornerShape(8.dp),
                 color =

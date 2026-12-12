@@ -62,6 +62,26 @@ data class MediaFormatOption(
   val bitrateBps: Long = 0L,
 )
 
+enum class MediaPlatform {
+  DIRECT,
+  HLS_DASH,
+  INTERNET_ARCHIVE,
+  FACEBOOK,
+  X_TWITTER,
+  YOUTUBE,
+  OPEN_WEB,
+}
+
+enum class ProbeFailureKind {
+  INVALID_URL,
+  REDIRECT_ERROR,
+  LOGIN_REQUIRED,
+  UNAVAILABLE,
+  DRM_OR_POLICY,
+  NO_MEDIA_FOUND,
+  NETWORK_ERROR,
+}
+
 data class MediaProbeResult(
   val sourceUrl: String,
   val title: String,
@@ -74,6 +94,10 @@ data class MediaProbeResult(
   val supportsRange: Boolean = false,
   val formats: List<MediaFormatOption> = emptyList(),
   val headers: Map<String, String> = emptyMap(),
+  val platform: MediaPlatform = MediaPlatform.DIRECT,
+  val failureKind: ProbeFailureKind? = null,
+  val resolvedUrl: String? = null,
+  val requiresBrowserFallback: Boolean = false,
 )
 
 data class DownloadRecord(

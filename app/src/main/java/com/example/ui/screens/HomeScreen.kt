@@ -72,6 +72,7 @@ import com.example.data.DownloadCategory
 import com.example.data.DownloadRecord
 import com.example.data.MediaType
 import com.example.data.SampleMediaCatalog
+import com.example.network.UrlNormalizer
 import com.example.utils.FormatUtils
 
 @Composable
@@ -204,7 +205,12 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Button(
-              onClick = { if (quickUrl.isNotBlank()) onInspectVideoUrl(quickUrl.trim()) },
+              onClick = {
+                if (quickUrl.isNotBlank()) {
+                  val target = UrlNormalizer.extractAndNormalize(quickUrl).normalizedUrl ?: quickUrl.trim()
+                  onInspectVideoUrl(target)
+                }
+              },
               modifier = Modifier.weight(1f).testTag("home_inspect_video_btn"),
             ) {
               Icon(Icons.Filled.VideoFile, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -212,7 +218,12 @@ fun HomeScreen(
               Text(stringResource(R.string.nav_video_dl))
             }
             FilledTonalButton(
-              onClick = { if (quickUrl.isNotBlank()) onInspectMusicUrl(quickUrl.trim()) },
+              onClick = {
+                if (quickUrl.isNotBlank()) {
+                  val target = UrlNormalizer.extractAndNormalize(quickUrl).normalizedUrl ?: quickUrl.trim()
+                  onInspectMusicUrl(target)
+                }
+              },
               modifier = Modifier.weight(1f).testTag("home_inspect_music_btn"),
             ) {
               Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -14,7 +14,9 @@ import com.example.data.EnqueueOutcome
 import com.example.data.FileSortField
 import com.example.data.LocalMediaFile
 import com.example.data.MediaFormatOption
+import com.example.data.MediaPlatform
 import com.example.data.MediaProbeResult
+import com.example.data.ProbeFailureKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +28,16 @@ sealed interface ProbeUiState {
   data object Idle : ProbeUiState
   data class Loading(val url: String) : ProbeUiState
   data class Success(val result: MediaProbeResult) : ProbeUiState
-  data class Error(val url: String, val message: String) : ProbeUiState
+  data class Error(
+    val url: String,
+    val message: String,
+    val failureKind: ProbeFailureKind? = null,
+    val title: String? = null,
+    val thumbnailUrl: String? = null,
+    val resolvedUrl: String? = null,
+    val requiresBrowserFallback: Boolean = false,
+    val platform: MediaPlatform? = null,
+  ) : ProbeUiState
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -98,7 +109,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (result.isSupported) {
           ProbeUiState.Success(result)
         } else {
-          ProbeUiState.Error(trimmed, result.unsupportedReason ?: "Unsupported media source")
+          ProbeUiState.Error(
+            url = result.sourceUrl.ifBlank { trimmed },
+            message = result.unsupportedReason ?: "Unsupported media source",
+            failureKind = result.failureKind,
+            title = result.title.takeIf { it.isNotBlank() && it != result.sourceUrl },
+            thumbnailUrl = result.thumbnailUrl,
+            resolvedUrl = result.resolvedUrl,
+            requiresBrowserFallback = result.requiresBrowserFallback,
+            platform = result.platform,
+          )
         }
     }
   }

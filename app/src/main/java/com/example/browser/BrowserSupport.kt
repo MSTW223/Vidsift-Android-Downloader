@@ -35,6 +35,13 @@ object WebMediaSniffer {
           found.push(src);
         }
       }
+      var metas = document.querySelectorAll('meta[property="og:video"], meta[property="og:video:secure_url"], meta[property="og:video:url"]');
+      for (var j = 0; j < metas.length; j++) {
+        var content = metas[j].getAttribute('content');
+        if (content && (content.indexOf('http://') === 0 || content.indexOf('https://') === 0)) {
+          found.push(content);
+        }
+      }
       return JSON.stringify(found);
     })();
   """
@@ -80,6 +87,7 @@ fun configureBrowserWebView(
 
       override fun onPageFinished(view: WebView?, url: String?) {
         if (!url.isNullOrBlank()) onUrlChanged(url)
+        runCatching { android.webkit.CookieManager.getInstance().flush() }
         view?.let { wv ->
           onNavigationStateChanged(wv.canGoBack(), wv.canGoForward())
           if (autoDetectMedia) {

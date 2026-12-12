@@ -57,7 +57,15 @@ class DownloadEngine(
       DownloadType.HLS -> downloadHlsStream(record, tempFile, shouldPause, shouldCancel, onProgress)
       DownloadType.DASH -> downloadDashStream(record, tempFile, shouldPause, shouldCancel, onProgress)
       DownloadType.DIRECT, DownloadType.SYSTEM_DM ->
-        downloadDirectHttp(record.streamUrl, record.totalBytes, tempFile, shouldPause, shouldCancel, onProgress)
+        downloadDirectHttp(
+          url = record.streamUrl,
+          knownTotalBytes = record.totalBytes,
+          tempFile = tempFile,
+          refererUrl = record.sourceUrl.takeIf { it.isNotBlank() && it != record.streamUrl },
+          shouldPause = shouldPause,
+          shouldCancel = shouldCancel,
+          onProgress = onProgress,
+        )
     }
   }
 
@@ -65,6 +73,7 @@ class DownloadEngine(
     url: String,
     knownTotalBytes: Long,
     tempFile: File,
+    refererUrl: String? = null,
     shouldPause: () -> Boolean,
     shouldCancel: () -> Boolean,
     onProgress: suspend (DownloadProgressUpdate) -> Unit,
@@ -79,6 +88,9 @@ class DownloadEngine(
     }
 
     val requestBuilder = Request.Builder().url(url).get()
+    if (!refererUrl.isNullOrBlank()) {
+      requestBuilder.header("Referer", refererUrl)
+    }
     if (existingBytes > 0L) {
       requestBuilder.header("Range", "bytes=$existingBytes-")
     }
@@ -88,7 +100,7 @@ class DownloadEngine(
         if (response.code == 416) {
           // Range invalid or file changed on server: restart cleanly
           tempFile.delete()
-          return downloadDirectHttp(url, -1L, tempFile, shouldPause, shouldCancel, onProgress)
+          return downloadDirectHttp(url, -1L, tempFile, refererUrl, shouldPause, shouldCancel, onProgress)
         }
 
         if (!response.isSuccessful && response.code != 206) {
@@ -233,8 +245,9 @@ class DownloadEngine(
     onProgress: suspend (DownloadProgressUpdate) -> Unit,
   ): DownloadExecutionResult {
     return try {
+      val refererUrl = record.sourceUrl.takeIf { it.isNotBlank() && it != record.streamUrl }
       var playlistUrl = record.streamUrl
-      var playlistText = fetchText(playlistUrl)
+      var playlistText = fetchText(playlistUrl, refererUrl)
 
       // If master playlist was passed directly, resolve first variant
       if (playlistText.contains("#EXT-X-STREAM-INF")) {
@@ -246,7 +259,7 @@ class DownloadEngine(
             .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
             ?: return DownloadExecutionResult.Failed("Master HLS playlist contains no playable variants.")
         playlistUrl = HlsDashManifestAdapter.resolveRelativeUrl(playlistUrl, nextUri)
-        playlistText = fetchText(playlistUrl)
+        playlistText = fetchText(playlistUrl, refererUrl)
       }
 
       val lines = playlistText.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -300,7 +313,7 @@ class DownloadEngine(
             return DownloadExecutionResult.Paused(downloadedBytes, idx)
           }
 
-          val segBytes = fetchBytes(segments[idx])
+          val segBytes = fetchBytes(segments[idx], refererUrl)
           out.write(segBytes)
           downloadedBytes += segBytes.size
           bytesThisRun += segBytes.size
@@ -345,7 +358,8 @@ class DownloadEngine(
   ): DownloadExecutionResult {
     // If DASH probe resolved a direct BaseURL media file, download via HTTP Range engine directly!
     return if (!record.streamUrl.lowercase().contains(".mpd")) {
-      downloadDirectHttp(record.streamUrl, record.totalBytes, tempFile, shouldPause, shouldCancel, onProgress)
+      val refererUrl = record.sourceUrl.takeIf { it.isNotBlank() && it != record.streamUrl }
+      downloadDirectHttp(record.streamUrl, record.totalBytes, tempFile, refererUrl, shouldPause, shouldCancel, onProgress)
     } else {
       DownloadExecutionResult.Failed(
         reason = "Segmented DASH MPD without single BaseURL requires live streaming playback.",
@@ -354,16 +368,26 @@ class DownloadEngine(
     }
   }
 
-  private fun fetchText(url: String): String {
-    val req = Request.Builder().url(url).get().build()
+  private fun fetchText(url: String, refererUrl: String? = null): String {
+    val req =
+      Request.Builder()
+        .url(url)
+        .apply { if (!refererUrl.isNullOrBlank()) header("Referer", refererUrl) }
+        .get()
+        .build()
     client.newCall(req).execute().use { resp ->
       if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} fetching $url")
       return resp.body?.string().orEmpty()
     }
   }
 
-  private fun fetchBytes(url: String): ByteArray {
-    val req = Request.Builder().url(url).get().build()
+  private fun fetchBytes(url: String, refererUrl: String? = null): ByteArray {
+    val req =
+      Request.Builder()
+        .url(url)
+        .apply { if (!refererUrl.isNullOrBlank()) header("Referer", refererUrl) }
+        .get()
+        .build()
     client.newCall(req).execute().use { resp ->
       if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} fetching segment")
       return resp.body?.bytes() ?: ByteArray(0)

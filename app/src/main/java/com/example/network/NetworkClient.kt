@@ -10,26 +10,38 @@ import java.util.concurrent.TimeUnit
 
 object NetworkClient {
   const val USER_AGENT =
-    "Mozilla/5.0 (Linux; Android 15; StreamVault) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+  const val DESKTOP_USER_AGENT =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+  val cookieJar: WebViewCookieJar by lazy { WebViewCookieJar() }
 
   val okHttpClient: OkHttpClient by lazy {
     val logging =
       HttpLoggingInterceptor().apply {
         level = HttpLoggingInterceptor.Level.BASIC
+        redactHeader("Cookie")
+        redactHeader("Set-Cookie")
+        redactHeader("Authorization")
       }
     OkHttpClient.Builder()
+      .cookieJar(cookieJar)
       .connectTimeout(20, TimeUnit.SECONDS)
       .readTimeout(45, TimeUnit.SECONDS)
       .writeTimeout(45, TimeUnit.SECONDS)
       .followRedirects(true)
       .followSslRedirects(true)
       .addInterceptor { chain ->
-        val req =
-          chain.request()
-            .newBuilder()
-            .header("User-Agent", USER_AGENT)
-            .build()
-        chain.proceed(req)
+        val original = chain.request()
+        val builder = original.newBuilder()
+        if (original.header("User-Agent") == null) {
+          builder.header("User-Agent", USER_AGENT)
+        }
+        if (original.header("Accept-Language") == null) {
+          builder.header("Accept-Language", "en-US,en;q=0.9,ar;q=0.8")
+        }
+        chain.proceed(builder.build())
       }
       .addInterceptor(logging)
       .build()

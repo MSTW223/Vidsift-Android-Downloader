@@ -369,6 +369,9 @@ fun StreamVaultApp(
               },
               onDismissDuplicate = viewModel::dismissDuplicatePrompt,
               onNavigateToDownloads = { navController.navigate(AppRoute.DownloadManager) },
+              onOpenInBrowser = { targetUrl ->
+                navController.navigate(AppRoute.Browser(initialUrl = targetUrl))
+              },
             )
           }
 
@@ -392,6 +395,9 @@ fun StreamVaultApp(
               },
               onDismissDuplicate = viewModel::dismissDuplicatePrompt,
               onNavigateToDownloads = { navController.navigate(AppRoute.DownloadManager) },
+              onOpenInBrowser = { targetUrl ->
+                navController.navigate(AppRoute.Browser(initialUrl = targetUrl))
+              },
             )
           }
 

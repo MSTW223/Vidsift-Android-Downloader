@@ -58,6 +58,15 @@
     <string name="downloader_open_existing">الانتقال للتنزيلات</string>
     <string name="downloader_unsupported_title">المصدر غير مدعوم</string>
     <string name="downloader_drm_badge">محمي / DRM</string>
+    <string name="downloader_err_invalid_url">رابط غير صالح</string>
+    <string name="downloader_err_redirect">مشكلة إعادة توجيه</string>
+    <string name="downloader_err_login_required">يلزم تسجيل الدخول</string>
+    <string name="downloader_err_unavailable">المصدر غير متاح</string>
+    <string name="downloader_err_policy">محمي / قيود المنصة</string>
+    <string name="downloader_err_no_media">لم يتم العثور على وسائط قابلة للتنزيل</string>
+    <string name="downloader_err_network">خطأ في اتصال الشبكة</string>
+    <string name="downloader_open_in_browser">فتح في المتصفح المدمج</string>
+    <string name="downloader_resolved_url">الرابط بعد التوجيه: %1$s</string>
 
     <!-- Browser -->
     <string name="browser_url_hint">ابحث أو أدخل رابط الموقع…</string>
