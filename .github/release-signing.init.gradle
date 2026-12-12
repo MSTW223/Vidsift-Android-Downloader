@@ -1,0 +1,44 @@
+allprojects { proj ->
+  proj.afterEvaluate {
+    def isReleaseTask = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }
+    def androidExt = proj.extensions.findByName("android")
+    if (androidExt != null && isReleaseTask) {
+      def releaseSigning = androidExt.signingConfigs.findByName("release")
+      if (releaseSigning != null) {
+        def env = System.getenv()
+        def ksPath = env.get("KEYSTORE_PATH")?.trim()
+        def storePass = env.get("STORE_PASSWORD")?.trim()
+        def alias = env.get("KEY_ALIAS")?.trim()
+        if (!alias) {
+          alias = "streamvault_upload"
+        }
+        def keyPass = env.get("KEY_PASSWORD")?.trim()
+
+        def missing = []
+        if (!ksPath) missing << "KEYSTORE_PATH"
+        if (!storePass) missing << "STORE_PASSWORD"
+        if (!alias) missing << "KEY_ALIAS"
+        if (!keyPass) missing << "KEY_PASSWORD"
+
+        if (!missing.isEmpty()) {
+          throw new GradleException(
+            "Release signing configuration error: missing required environment variables: ${missing.join(', ')}"
+          )
+        }
+
+        def ksFile = proj.file(ksPath)
+        if (!ksFile.exists() || ksFile.length() == 0L) {
+          throw new GradleException(
+            "Release signing configuration error: keystore file not found or empty at KEYSTORE_PATH=${ksFile.absolutePath}"
+          )
+        }
+
+        releaseSigning.storeFile = ksFile
+        releaseSigning.storePassword = storePass
+        releaseSigning.keyAlias = alias
+        releaseSigning.keyPassword = keyPass
+        println("Release signing configured successfully (keystore=${ksFile.name}, keyAlias=${releaseSigning.keyAlias})")
+      }
+    }
+  }
+}

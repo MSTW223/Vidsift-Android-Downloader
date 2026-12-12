@@ -52,37 +52,64 @@ jobs:
         with:
           name: streamvault-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
 
       - name: Check signing secrets availability
         id: check_signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+          if [ -n "${KEYSTORE_BASE64}" ]; then
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Release build because KEYSTORE_BASE64 secret is not configured. Debug APK built successfully."
           fi
 
-      - name: Build Signed Release APK & AAB
-        if: steps.check_signing.outputs.has_signing == 'true'
+      - name: Decode keystore, verify alias, and build Signed Release APK & AAB
+        if: steps.check_signing.outputs.has_keystore == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          trap 'rm -f "$RUNNER_TEMP/my-upload-key.jks"' EXIT
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
-          export KEYSTORE_PATH="$RUNNER_TEMP/my-upload-key.jks"
-          ./gradlew :app:assembleRelease :app:bundleRelease
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/StreamVault-Release.jks"' EXIT
+
+          export KEY_ALIAS="${KEY_ALIAS_SECRET:-streamvault_upload}"
+          export KEYSTORE_PATH="$RUNNER_TEMP/StreamVault-Release.jks"
+
+          missing=""
+          [ -z "${STORE_PASSWORD:-}" ] && missing="$missing STORE_PASSWORD"
+          [ -z "${KEY_PASSWORD:-}" ] && missing="$missing KEY_PASSWORD"
+          [ -z "${KEY_ALIAS:-}" ] && missing="$missing KEY_ALIAS"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Secrets for Release signing:$missing"
+            exit 1
+          fi
+
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded keystore file at $KEYSTORE_PATH is empty."
+            exit 1
+          fi
+
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Alias '$KEY_ALIAS' not found in StreamVault-Release.jks or STORE_PASSWORD is invalid."
+            exit 1
+          fi
+
+          ./gradlew :app:assembleRelease :app:bundleRelease \
+            --init-script .github/release-signing.init.gradle \
+            --no-configuration-cache
 
       - name: Upload Signed Release APK & AAB artifacts
-        if: steps.check_signing.outputs.has_signing == 'true'
+        if: steps.check_signing.outputs.has_keystore == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: streamvault-release-artifacts
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
