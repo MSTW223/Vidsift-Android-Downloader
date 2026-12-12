@@ -1,0 +1,54 @@
+package com.example.data
+
+import android.content.Context
+import com.example.ads.AdConsentManager
+import com.example.ads.InterstitialAdManager
+import com.example.database.StreamVaultDatabase
+import com.example.downloader.DownloadEngine
+import com.example.downloader.DownloadNotificationManager
+import com.example.downloader.SystemDownloadManagerHelper
+import com.example.network.MediaProbeService
+import com.example.settings.SettingsRepository
+import com.example.storage.MediaStorageManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class AppContainer(private val appContext: Context) {
+
+  private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  val database: StreamVaultDatabase by lazy { StreamVaultDatabase.build(appContext) }
+  val settingsRepository: SettingsRepository by lazy { SettingsRepository(appContext) }
+  val storageManager: MediaStorageManager by lazy { MediaStorageManager(appContext) }
+  val notificationManager: DownloadNotificationManager by lazy { DownloadNotificationManager(appContext) }
+  val systemDownloadManagerHelper: SystemDownloadManagerHelper by lazy { SystemDownloadManagerHelper(appContext) }
+  val probeService: MediaProbeService by lazy { MediaProbeService() }
+  val downloadEngine: DownloadEngine by lazy { DownloadEngine(appContext) }
+
+  val downloadRepository: DownloadRepository by lazy {
+    DownloadRepository(
+      context = appContext,
+      downloadDao = database.downloadDao(),
+      storageManager = storageManager,
+      settingsRepository = settingsRepository,
+      systemDownloadManagerHelper = systemDownloadManagerHelper,
+    )
+  }
+
+  val bookmarkRepository: BookmarkRepository by lazy {
+    BookmarkRepository(database.bookmarkDao())
+  }
+
+  val adConsentManager: AdConsentManager by lazy { AdConsentManager(appContext) }
+  val interstitialAdManager: InterstitialAdManager by lazy { InterstitialAdManager(appContext, adConsentManager) }
+
+  fun initializeOnAppStart() {
+    notificationManager.ensureChannels()
+    appScope.launch {
+      downloadRepository.recoverInterruptedDownloads()
+      bookmarkRepository.ensureDefaultBookmarks()
+    }
+  }
+}

@@ -1,0 +1,259 @@
+package com.example.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.StreamVaultApplication
+import com.example.data.AppLanguage
+import com.example.data.AppSettings
+import com.example.data.AppThemeMode
+import com.example.data.BookmarkRecord
+import com.example.data.DownloadRecord
+import com.example.data.EnqueueOutcome
+import com.example.data.FileSortField
+import com.example.data.LocalMediaFile
+import com.example.data.MediaFormatOption
+import com.example.data.MediaProbeResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+sealed interface ProbeUiState {
+  data object Idle : ProbeUiState
+  data class Loading(val url: String) : ProbeUiState
+  data class Success(val result: MediaProbeResult) : ProbeUiState
+  data class Error(val url: String, val message: String) : ProbeUiState
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+  private val container = (application as StreamVaultApplication).container
+  val adConsentManager = container.adConsentManager
+  val interstitialAdManager = container.interstitialAdManager
+  val storageManager = container.storageManager
+
+  val settings: StateFlow<AppSettings> =
+    container.settingsRepository.settings.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.Eagerly,
+      initialValue = AppSettings(),
+    )
+
+  val downloads: StateFlow<List<DownloadRecord>> =
+    container.downloadRepository.downloads.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
+
+  val bookmarks: StateFlow<List<BookmarkRecord>> =
+    container.bookmarkRepository.bookmarks.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
+
+  private val _probeState = MutableStateFlow<ProbeUiState>(ProbeUiState.Idle)
+  val probeState: StateFlow<ProbeUiState> = _probeState.asStateFlow()
+
+  private val _localFiles = MutableStateFlow<List<LocalMediaFile>>(emptyList())
+  val localFiles: StateFlow<List<LocalMediaFile>> = _localFiles.asStateFlow()
+
+  private val _fileSortField = MutableStateFlow(FileSortField.DATE)
+  val fileSortField: StateFlow<FileSortField> = _fileSortField.asStateFlow()
+
+  private val _fileSortAsc = MutableStateFlow(false)
+  val fileSortAsc: StateFlow<Boolean> = _fileSortAsc.asStateFlow()
+
+  private val _duplicatePrompt = MutableStateFlow<Pair<MediaProbeResult, MediaFormatOption>?>(null)
+  val duplicatePrompt: StateFlow<Pair<MediaProbeResult, MediaFormatOption>?> = _duplicatePrompt.asStateFlow()
+
+  private val _pendingCustomFilename = MutableStateFlow<String?>(null)
+
+  private val _snackMessage = MutableStateFlow<String?>(null)
+  val snackMessage: StateFlow<String?> = _snackMessage.asStateFlow()
+
+  init {
+    refreshLocalFiles()
+  }
+
+  fun clearSnack() {
+    _snackMessage.value = null
+  }
+
+  fun showMessage(msg: String) {
+    _snackMessage.value = msg
+  }
+
+  fun probeUrl(url: String) {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return
+    viewModelScope.launch {
+      _probeState.value = ProbeUiState.Loading(trimmed)
+      val result = container.probeService.probeUrl(trimmed)
+      _probeState.value =
+        if (result.isSupported) {
+          ProbeUiState.Success(result)
+        } else {
+          ProbeUiState.Error(trimmed, result.unsupportedReason ?: "Unsupported media source")
+        }
+    }
+  }
+
+  fun resetProbe() {
+    _probeState.value = ProbeUiState.Idle
+  }
+
+  fun startDownload(
+    probe: MediaProbeResult,
+    format: MediaFormatOption,
+    customFilename: String? = null,
+    allowDuplicate: Boolean = false,
+    onEnqueued: (Long) -> Unit = {},
+  ) {
+    viewModelScope.launch {
+      _pendingCustomFilename.value = customFilename
+      when (
+        val outcome =
+          container.downloadRepository.enqueueDownload(
+            probe = probe,
+            format = format,
+            customFileName = customFilename,
+            allowDuplicate = allowDuplicate,
+          )
+      ) {
+        is EnqueueOutcome.Enqueued -> {
+          _duplicatePrompt.value = null
+          _snackMessage.value = "Queued: ${format.resolutionLabel}"
+          onEnqueued(outcome.downloadId)
+        }
+        is EnqueueOutcome.DuplicateFound -> {
+          _duplicatePrompt.value = probe to format
+        }
+        is EnqueueOutcome.Error -> {
+          _snackMessage.value = outcome.message
+        }
+      }
+    }
+  }
+
+  fun dismissDuplicatePrompt() {
+    _duplicatePrompt.value = null
+  }
+
+  fun confirmDuplicateDownload(onEnqueued: (Long) -> Unit = {}) {
+    val pair = _duplicatePrompt.value ?: return
+    startDownload(
+      probe = pair.first,
+      format = pair.second,
+      customFilename = _pendingCustomFilename.value,
+      allowDuplicate = true,
+      onEnqueued = onEnqueued,
+    )
+  }
+
+  fun pauseDownload(id: Long) {
+    viewModelScope.launch { container.downloadRepository.pauseDownload(id) }
+  }
+
+  fun resumeDownload(id: Long) {
+    viewModelScope.launch { container.downloadRepository.resumeDownload(id) }
+  }
+
+  fun retryDownload(id: Long) {
+    viewModelScope.launch { container.downloadRepository.retryDownload(id) }
+  }
+
+  fun cancelDownload(id: Long) {
+    viewModelScope.launch { container.downloadRepository.cancelDownload(id) }
+  }
+
+  fun deleteDownloadRecord(id: Long, deleteOutputFile: Boolean = false) {
+    viewModelScope.launch {
+      container.downloadRepository.deleteDownloadRecord(id, deleteOutputFile)
+      refreshLocalFiles()
+    }
+  }
+
+  fun clearHistory() {
+    viewModelScope.launch { container.downloadRepository.clearHistory() }
+  }
+
+  fun refreshLocalFiles(
+    sortField: FileSortField = _fileSortField.value,
+    ascending: Boolean = _fileSortAsc.value,
+  ) {
+    _fileSortField.value = sortField
+    _fileSortAsc.value = ascending
+    viewModelScope.launch {
+      _localFiles.value =
+        storageManager.listMediaFiles(
+          safFolderUri = settings.value.safFolderUri,
+          sortField = sortField,
+          ascending = ascending,
+        )
+    }
+  }
+
+  fun deleteLocalFile(file: LocalMediaFile) {
+    viewModelScope.launch {
+      storageManager.deleteMediaFile(file)
+      refreshLocalFiles()
+    }
+  }
+
+  fun openExternalIntent(uriString: String, mimeType: String): Intent =
+    storageManager.createOpenExternalIntent(uriString, mimeType)
+
+  fun shareMediaIntent(uriString: String, mimeType: String, title: String): Intent =
+    storageManager.createShareIntent(uriString, mimeType, title)
+
+  fun addBookmark(title: String, url: String) {
+    viewModelScope.launch { container.bookmarkRepository.addBookmark(title, url) }
+  }
+
+  fun removeBookmark(id: Long) {
+    viewModelScope.launch { container.bookmarkRepository.removeBookmark(id) }
+  }
+
+  fun setThemeMode(mode: AppThemeMode) {
+    viewModelScope.launch { container.settingsRepository.setThemeMode(mode) }
+  }
+
+  fun setLanguage(language: AppLanguage) {
+    viewModelScope.launch { container.settingsRepository.setLanguage(language) }
+  }
+
+  fun setMaxSimultaneousDownloads(max: Int) {
+    viewModelScope.launch { container.settingsRepository.setMaxSimultaneousDownloads(max) }
+  }
+
+  fun setWifiOnlyDownloads(enabled: Boolean) {
+    viewModelScope.launch { container.settingsRepository.setWifiOnlyDownloads(enabled) }
+  }
+
+  fun setSafFolder(uri: String?, displayName: String?) {
+    viewModelScope.launch {
+      container.settingsRepository.setSafFolder(uri, displayName)
+      refreshLocalFiles()
+    }
+  }
+
+  fun setUseSystemDownloadManager(enabled: Boolean) {
+    viewModelScope.launch { container.settingsRepository.setUseSystemDownloadManager(enabled) }
+  }
+
+  fun setBrowserAutoDetectMedia(enabled: Boolean) {
+    viewModelScope.launch { container.settingsRepository.setBrowserAutoDetectMedia(enabled) }
+  }
+
+  fun setCustomAdUnits(banner: String, interstitial: String, nativeUnit: String) {
+    viewModelScope.launch {
+      container.settingsRepository.setCustomAdUnits(banner, interstitial, nativeUnit)
+      _snackMessage.value = "AdMob Unit IDs updated"
+    }
+  }
+}

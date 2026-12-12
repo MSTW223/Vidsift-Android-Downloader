@@ -1,0 +1,134 @@
+package com.example.browser
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.example.utils.FormatUtils
+
+data class DetectedWebMedia(
+  val url: String,
+  val label: String,
+  val isAudio: Boolean,
+)
+
+object WebMediaSniffer {
+  private val mediaExtensions =
+    setOf("mp4", "webm", "mkv", "mov", "m4v", "mp3", "m4a", "aac", "flac", "ogg", "wav", "m3u8", "mpd")
+
+  fun isDirectMediaUrl(url: String): Boolean {
+    val clean = url.substringBefore('?').substringBefore('#').lowercase()
+    val ext = clean.substringAfterLast('.', "")
+    return ext in mediaExtensions
+  }
+
+  const val DOM_INSPECT_JS = """
+    (function() {
+      var found = [];
+      var els = document.querySelectorAll('video, audio, source');
+      for (var i = 0; i < els.length; i++) {
+        var src = els[i].currentSrc || els[i].getAttribute('src');
+        if (src && (src.indexOf('http://') === 0 || src.indexOf('https://') === 0)) {
+          found.push(src);
+        }
+      }
+      return JSON.stringify(found);
+    })();
+  """
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+fun configureBrowserWebView(
+  webView: WebView,
+  autoDetectMedia: Boolean,
+  onUrlChanged: (String) -> Unit,
+  onTitleChanged: (String) -> Unit,
+  onProgressChanged: (Int) -> Unit,
+  onNavigationStateChanged: (canGoBack: Boolean, canGoForward: Boolean) -> Unit,
+  onMediaDetected: (DetectedWebMedia) -> Unit,
+) {
+  webView.settings.apply {
+    javaScriptEnabled = true
+    domStorageEnabled = true
+    builtInZoomControls = true
+    displayZoomControls = false
+    useWideViewPort = true
+    loadWithOverviewMode = true
+    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+  }
+
+  webView.webChromeClient =
+    object : WebChromeClient() {
+      override fun onProgressChanged(view: WebView?, newProgress: Int) {
+        onProgressChanged(newProgress)
+      }
+
+      override fun onReceivedTitle(view: WebView?, title: String?) {
+        if (!title.isNullOrBlank()) onTitleChanged(title)
+      }
+    }
+
+  webView.webViewClient =
+    object : WebViewClient() {
+      override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+        if (!url.isNullOrBlank()) onUrlChanged(url)
+        view?.let { onNavigationStateChanged(it.canGoBack(), it.canGoForward()) }
+      }
+
+      override fun onPageFinished(view: WebView?, url: String?) {
+        if (!url.isNullOrBlank()) onUrlChanged(url)
+        view?.let { wv ->
+          onNavigationStateChanged(wv.canGoBack(), wv.canGoForward())
+          if (autoDetectMedia) {
+            wv.evaluateJavascript(WebMediaSniffer.DOM_INSPECT_JS) { jsonResult ->
+              parseJsMediaArray(jsonResult).forEach { mediaUrl ->
+                val name = FormatUtils.guessFileNameFromUrl(mediaUrl, null, null)
+                onMediaDetected(
+                  DetectedWebMedia(
+                    url = mediaUrl,
+                    label = name,
+                    isAudio = FormatUtils.isAudioFile(null, name),
+                  )
+                )
+              }
+            }
+          }
+        }
+      }
+
+      override fun onLoadResource(view: WebView?, url: String?) {
+        if (autoDetectMedia && !url.isNullOrBlank() && WebMediaSniffer.isDirectMediaUrl(url)) {
+          val name = FormatUtils.guessFileNameFromUrl(url, null, null)
+          onMediaDetected(
+            DetectedWebMedia(
+              url = url,
+              label = name,
+              isAudio = FormatUtils.isAudioFile(null, name),
+            )
+          )
+        }
+      }
+
+      override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+        val target = request?.url?.toString() ?: return false
+        return !(target.startsWith("http://") || target.startsWith("https://"))
+      }
+    }
+}
+
+private fun parseJsMediaArray(raw: String?): List<String> {
+  if (raw.isNullOrBlank() || raw == "null") return emptyList()
+  val unquoted =
+    raw.trim()
+      .removeSurrounding("\"")
+      .replace("\\\"", "\"")
+      .replace("\\/", "/")
+  return Regex("""https?://[^\s"\],]+""")
+    .findAll(unquoted)
+    .map { it.value }
+    .distinct()
+    .toList()
+}

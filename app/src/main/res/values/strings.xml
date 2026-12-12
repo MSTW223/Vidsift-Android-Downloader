@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StreamVault</string>
+
+    <!-- Navigation & Sections -->
+    <string name="nav_home">Home</string>
+    <string name="nav_browser">Browser</string>
+    <string name="nav_video_dl">Video</string>
+    <string name="nav_music_dl">Music</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_history">History</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_video_player">Video Player</string>
+    <string name="nav_music_player">Music Player</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_progress_name">Active Downloads</string>
+    <string name="notif_channel_progress_desc">Live progress, speed, and remaining time for active downloads</string>
+    <string name="notif_channel_events_name">Download Alerts</string>
+    <string name="notif_channel_events_desc">Notifications for completed or failed downloads</string>
+    <string name="notif_download_complete">Download completed</string>
+    <string name="notif_download_failed">Download failed</string>
+
+    <!-- Home -->
+    <string name="home_hero_title">Pro Media Vault &amp; Downloader</string>
+    <string name="home_hero_subtitle">Inspect real formats, download with pause &amp; resume, and play offline in Studio quality.</string>
+    <string name="home_paste_hint">Paste a direct video, audio, HLS, or Archive.org URL…</string>
+    <string name="home_analyze_btn">Inspect</string>
+    <string name="home_paste_btn">Paste</string>
+    <string name="home_quick_tools">Studio Tools</string>
+    <string name="home_active_queue">Active Queue</string>
+    <string name="home_view_all">View All</string>
+    <string name="home_sample_header">Public Domain &amp; CC Test Media</string>
+    <string name="home_sample_sub">Legitimate open media links ready to inspect and download</string>
+    <string name="home_legal_banner">Supports direct media links, user-owned sites, public-domain &amp; Creative Commons media. Does not bypass DRM or paywalls.</string>
+
+    <!-- Downloader (Video & Music) -->
+    <string name="downloader_video_title">Video Downloader</string>
+    <string name="downloader_music_title">Music &amp; Audio Downloader</string>
+    <string name="downloader_url_label">Media or Page URL</string>
+    <string name="downloader_probe_action">Analyze Source</string>
+    <string name="downloader_probing">Inspecting media headers &amp; manifests…</string>
+    <string name="downloader_available_formats">Available Formats &amp; Quality</string>
+    <string name="downloader_audio_tracks">Audio Tracks &amp; Formats</string>
+    <string name="downloader_start_download">Start Download</string>
+    <string name="downloader_filename_label">Save As Filename</string>
+    <string name="downloader_adapter_label">Source Adapter</string>
+    <string name="downloader_range_supported">HTTP Range Resume Supported</string>
+    <string name="downloader_range_unsupported">Single-Pass Stream (No Range)</string>
+    <string name="downloader_audio_included">Audio Included</string>
+    <string name="downloader_video_only">Video Track Only</string>
+    <string name="downloader_audio_only">Audio Only</string>
+    <string name="downloader_unknown_size">Unknown size (live byte counter)</string>
+    <string name="downloader_duplicate_title">Duplicate Download Detected</string>
+    <string name="downloader_duplicate_msg">This stream and quality already exists in your downloads. Download another copy?</string>
+    <string name="downloader_download_again">Download Copy</string>
+    <string name="downloader_open_existing">Go to Downloads</string>
+    <string name="downloader_unsupported_title">Source Not Supported</string>
+    <string name="downloader_drm_badge">DRM / Protected</string>
+
+    <!-- Browser -->
+    <string name="browser_url_hint">Search or enter website URL…</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_forward">Forward</string>
+    <string name="browser_refresh">Refresh</string>
+    <string name="browser_bookmarks">Bookmarks</string>
+    <string name="browser_add_bookmark">Bookmark Page</string>
+    <string name="browser_copy_url">Copy URL</string>
+    <string name="browser_share_url">Share URL</string>
+    <string name="browser_url_copied">URL copied to clipboard</string>
+    <string name="browser_detected_media">Downloadable Media Detected (%1$d)</string>
+    <string name="browser_download_btn">Download</string>
+    <string name="browser_empty_bookmarks">No bookmarks saved yet</string>
+    <string name="browser_legal_note">Detection works for open &lt;video&gt;/&lt;audio&gt; tags and direct links without bypassing site protections.</string>
+
+    <!-- Download Manager & History -->
+    <string name="dm_title">Download Manager</string>
+    <string name="dm_tab_downloading">Downloading</string>
+    <string name="dm_tab_completed">Completed</string>
+    <string name="dm_tab_paused">Paused</string>
+    <string name="dm_tab_failed">Failed</string>
+    <string name="dm_empty_title">No downloads in this tab</string>
+    <string name="dm_empty_subtitle">Analyze a URL or browse open media to start a real background download.</string>
+    <string name="dm_action_pause">Pause</string>
+    <string name="dm_action_resume">Resume</string>
+    <string name="dm_action_cancel">Cancel</string>
+    <string name="dm_action_retry">Retry</string>
+    <string name="dm_action_open">Open</string>
+    <string name="dm_action_delete">Delete</string>
+    <string name="dm_status_queued">Queued</string>
+    <string name="dm_status_downloading">Downloading</string>
+    <string name="dm_status_paused">Paused</string>
+    <string name="dm_status_completed">Completed</string>
+    <string name="dm_status_failed">Failed</string>
+    <string name="dm_status_canceled">Canceled</string>
+    <string name="history_title">Download History</string>
+    <string name="history_clear_all">Clear History</string>
+    <string name="history_search_hint">Filter download history…</string>
+    <string name="history_redownload">Re-download</string>
+
+    <!-- File Manager -->
+    <string name="files_title">File Manager</string>
+    <string name="files_filter_all">All</string>
+    <string name="files_filter_video">Videos</string>
+    <string name="files_filter_audio">Audio</string>
+    <string name="files_sort_date">Date</string>
+    <string name="files_sort_size">Size</string>
+    <string name="files_sort_name">Name</string>
+    <string name="files_folder_label">Active Folder:</string>
+    <string name="files_folder_default">MediaStore (Movies &amp; Music / StreamVault)</string>
+    <string name="files_change_folder">Choose Folder</string>
+    <string name="files_empty">No saved media files found yet.</string>
+    <string name="files_play_internal">Play</string>
+    <string name="files_open_external">Open With…</string>
+    <string name="files_share">Share</string>
+    <string name="files_delete">Delete</string>
+
+    <!-- Media Players -->
+    <string name="player_video_title">Video Player</string>
+    <string name="player_music_title">Music Player</string>
+    <string name="player_no_media">Select a downloaded video or audio file to play.</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_next">Next</string>
+    <string name="player_previous">Previous</string>
+    <string name="player_fullscreen">Fullscreen</string>
+    <string name="player_exit_fullscreen">Exit Fullscreen</string>
+    <string name="player_landscape">Rotate Landscape</string>
+    <string name="player_speed">Speed</string>
+    <string name="player_volume">Volume</string>
+    <string name="player_background_note">Audio continues playing in background with media notification controls.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance &amp; Language</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_ar">العربية (RTL)</string>
+    <string name="settings_downloads">Download Engine</string>
+    <string name="settings_max_concurrent">Simultaneous Downloads: %1$d</string>
+    <string name="settings_wifi_only">Wi-Fi Only Downloads</string>
+    <string name="settings_wifi_only_sub">Pause or wait when on metered cellular networks</string>
+    <string name="settings_system_dm">Use Android DownloadManager for direct files</string>
+    <string name="settings_system_dm_sub">Delegates simple HTTP links to OS DownloadManager</string>
+    <string name="settings_browser_detect">Auto-detect media in Browser</string>
+    <string name="settings_storage_folder">Download Storage Folder (SAF)</string>
+    <string name="settings_reset_folder">Reset to Default MediaStore</string>
+    <string name="settings_ads_privacy">AdMob &amp; Privacy Consent</string>
+    <string name="settings_privacy_options">Manage Ad Privacy Options</string>
+    <string name="settings_ad_units">Ad Unit IDs (Test IDs Active)</string>
+    <string name="settings_save_ad_units">Save Ad Unit IDs</string>
+    <string name="settings_storage_free">Available Storage: %1$s</string>
+    <string name="settings_notif_perm">Notification Permission</string>
+    <string name="settings_notif_grant">Enable Download Notifications</string>
+    <string name="settings_diagnostics">Engine Diagnostics Log</string>
+    <string name="settings_legal_title">Supported Sources &amp; Policy</string>
+    <string name="settings_legal_body">StreamVault supports direct media URLs, user-owned websites, public-domain archives, Creative Commons media, and authorized HLS/DASH streams. DRM-protected, paywalled, or restricted social platforms are transparently refused.</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_close">Close</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_confirm_delete">Delete this item permanently?</string>
+    <string name="common_error">Error</string>
+</resources>

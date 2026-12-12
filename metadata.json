@@ -1,0 +1,6 @@
+{
+  "name": "StreamVault",
+  "description": "Professional Android media downloader and player with format detection, pause/resume queue, integrated browser, Media3 player, SAF file manager, AdMob integration, and full English & Arabic RTL support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

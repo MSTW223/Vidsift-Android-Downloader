@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ستريم فولت</string>
+
+    <!-- Navigation & Sections -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_browser">المتصفح</string>
+    <string name="nav_video_dl">فيديو</string>
+    <string name="nav_music_dl">موسيقى</string>
+    <string name="nav_downloads">التنزيلات</string>
+    <string name="nav_history">السجل</string>
+    <string name="nav_files">الملفات</string>
+    <string name="nav_video_player">مشغل الفيديو</string>
+    <string name="nav_music_player">مشغل الصوت</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_progress_name">التنزيلات النشطة</string>
+    <string name="notif_channel_progress_desc">التقدم المباشر والسرعة والوقت المتبقي للتنزيلات الجارية</string>
+    <string name="notif_channel_events_name">تنبيهات التنزيل</string>
+    <string name="notif_channel_events_desc">إشعارات اكتمال أو فشل التنزيلات</string>
+    <string name="notif_download_complete">اكتمل التنزيل</string>
+    <string name="notif_download_failed">فشل التنزيل</string>
+
+    <!-- Home -->
+    <string name="home_hero_title">استوديو إدارة وتنزيل الوسائط</string>
+    <string name="home_hero_subtitle">افحص الصيغ الحقيقية، نزّل مع الإيقاف والاستئناف، وشغّل الوسائط دون إنترنت.</string>
+    <string name="home_paste_hint">الصق رابط فيديو أو صوت مباشر أو HLS أو Archive.org…</string>
+    <string name="home_analyze_btn">فحص</string>
+    <string name="home_paste_btn">لصق</string>
+    <string name="home_quick_tools">أدوات الاستوديو</string>
+    <string name="home_active_queue">طابور التنزيل النشط</string>
+    <string name="home_view_all">عرض الكل</string>
+    <string name="home_sample_header">وسائط اختبار عامة ومشاع إبداعي</string>
+    <string name="home_sample_sub">روابط وسائط مفتوحة وقانونية جاهزة للفحص والتنزيل</string>
+    <string name="home_legal_banner">يدعم الروابط المباشرة ومواقعك الخاصة والوسائط العامة والمشاع الإبداعي. لا يتجاوز حماية DRM أو الحواجز المدفوعة.</string>
+
+    <!-- Downloader (Video & Music) -->
+    <string name="downloader_video_title">منزّل الفيديو</string>
+    <string name="downloader_music_title">منزّل الصوت والموسيقى</string>
+    <string name="downloader_url_label">رابط الوسائط أو الصفحة</string>
+    <string name="downloader_probe_action">تحليل المصدر</string>
+    <string name="downloader_probing">جارٍ فحص الترويسات وقوائم التشغيل…</string>
+    <string name="downloader_available_formats">الجودات والصيغ المتاحة</string>
+    <string name="downloader_audio_tracks">المسارات الصوتية المتاحة</string>
+    <string name="downloader_start_download">بدء التنزيل</string>
+    <string name="downloader_filename_label">اسم الملف للحفظ</string>
+    <string name="downloader_adapter_label">محوّل المصدر</string>
+    <string name="downloader_range_supported">يدعم الاستئناف عبر HTTP Range</string>
+    <string name="downloader_range_unsupported">بث أحادي المسار (بدون Range)</string>
+    <string name="downloader_audio_included">يتضمن صوت</string>
+    <string name="downloader_video_only">فيديو فقط</string>
+    <string name="downloader_audio_only">صوت فقط</string>
+    <string name="downloader_unknown_size">الحجم غير معروف (عداد بايت مباشر)</string>
+    <string name="downloader_duplicate_title">تم اكتشاف تنزيل مكرر</string>
+    <string name="downloader_duplicate_msg">هذا الرابط والجودة موجودان بالفعل في التنزيلات. هل تريد تنزيل نسخة أخرى؟</string>
+    <string name="downloader_download_again">تنزيل نسخة</string>
+    <string name="downloader_open_existing">الانتقال للتنزيلات</string>
+    <string name="downloader_unsupported_title">المصدر غير مدعوم</string>
+    <string name="downloader_drm_badge">محمي / DRM</string>
+
+    <!-- Browser -->
+    <string name="browser_url_hint">ابحث أو أدخل رابط الموقع…</string>
+    <string name="browser_back">رجوع</string>
+    <string name="browser_forward">تقدم</string>
+    <string name="browser_refresh">تحديث</string>
+    <string name="browser_bookmarks">المفضلة</string>
+    <string name="browser_add_bookmark">إضافة للمفضلة</string>
+    <string name="browser_copy_url">نسخ الرابط</string>
+    <string name="browser_share_url">مشاركة الرابط</string>
+    <string name="browser_url_copied">تم نسخ الرابط إلى الحافظة</string>
+    <string name="browser_detected_media">تم اكتشاف وسائط قابلة للتنزيل (%1$d)</string>
+    <string name="browser_download_btn">تنزيل</string>
+    <string name="browser_empty_bookmarks">لا توجد إشارات مرجعية محفوظة بعد</string>
+    <string name="browser_legal_note">يعمل الاكتشاف على وسوم &lt;video&gt;/&lt;audio&gt; والروابط المباشرة دون تجاوز حماية المواقع.</string>
+
+    <!-- Download Manager & History -->
+    <string name="dm_title">مدير التنزيلات</string>
+    <string name="dm_tab_downloading">قيد التنزيل</string>
+    <string name="dm_tab_completed">مكتمل</string>
+    <string name="dm_tab_paused">متوقف مؤقتاً</string>
+    <string name="dm_tab_failed">فشل</string>
+    <string name="dm_empty_title">لا توجد تنزيلات في هذا القسم</string>
+    <string name="dm_empty_subtitle">حلّل رابطاً أو تصفح وسائط مفتوحة لبدء تنزيل حقيقي في الخلفية.</string>
+    <string name="dm_action_pause">إيقاف</string>
+    <string name="dm_action_resume">استئناف</string>
+    <string name="dm_action_cancel">إلغاء</string>
+    <string name="dm_action_retry">إعادة المحاولة</string>
+    <string name="dm_action_open">فتح</string>
+    <string name="dm_action_delete">حذف</string>
+    <string name="dm_status_queued">في الطابور</string>
+    <string name="dm_status_downloading">جارٍ التنزيل</string>
+    <string name="dm_status_paused">متوقف مؤقتاً</string>
+    <string name="dm_status_completed">مكتمل</string>
+    <string name="dm_status_failed">فشل</string>
+    <string name="dm_status_canceled">ملغى</string>
+    <string name="history_title">سجل التنزيلات</string>
+    <string name="history_clear_all">مسح السجل</string>
+    <string name="history_search_hint">تصفية سجل التنزيلات…</string>
+    <string name="history_redownload">إعادة التنزيل</string>
+
+    <!-- File Manager -->
+    <string name="files_title">مدير الملفات</string>
+    <string name="files_filter_all">الكل</string>
+    <string name="files_filter_video">فيديو</string>
+    <string name="files_filter_audio">صوت</string>
+    <string name="files_sort_date">التاريخ</string>
+    <string name="files_sort_size">الحجم</string>
+    <string name="files_sort_name">الاسم</string>
+    <string name="files_folder_label">المجلد النشط:</string>
+    <string name="files_folder_default">MediaStore (الأفلام والموسيقى / StreamVault)</string>
+    <string name="files_change_folder">اختيار مجلد</string>
+    <string name="files_empty">لا توجد ملفات وسائط محفوظة بعد.</string>
+    <string name="files_play_internal">تشغيل</string>
+    <string name="files_open_external">فتح باستخدام…</string>
+    <string name="files_share">مشاركة</string>
+    <string name="files_delete">حذف</string>
+
+    <!-- Media Players -->
+    <string name="player_video_title">مشغل الفيديو</string>
+    <string name="player_music_title">مشغل الموسيقى</string>
+    <string name="player_no_media">اختر ملف فيديو أو صوت مُنزّل للتشغيل.</string>
+    <string name="player_play">تشغيل</string>
+    <string name="player_pause">إيقاف مؤقت</string>
+    <string name="player_next">التالي</string>
+    <string name="player_previous">السابق</string>
+    <string name="player_fullscreen">ملء الشاشة</string>
+    <string name="player_exit_fullscreen">إنهاء ملء الشاشة</string>
+    <string name="player_landscape">تدوير أفقي</string>
+    <string name="player_speed">السرعة</string>
+    <string name="player_volume">مستوى الصوت</string>
+    <string name="player_background_note">يستمر الصوت في العمل بالخلفية مع عناصر تحكم الإشعار.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_appearance">المظهر واللغة</string>
+    <string name="settings_theme">السمة</string>
+    <string name="settings_theme_system">النظام</string>
+    <string name="settings_theme_dark">داكن</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_lang_system">لغة النظام</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_ar">العربية (RTL)</string>
+    <string name="settings_downloads">محرك التنزيل</string>
+    <string name="settings_max_concurrent">التنزيلات المتزامنة: %1$d</string>
+    <string name="settings_wifi_only">التنزيل عبر Wi-Fi فقط</string>
+    <string name="settings_wifi_only_sub">إيقاف أو انتظار الشبكات غير المحدودة</string>
+    <string name="settings_system_dm">استخدام DownloadManager للنظام للروابط المباشرة</string>
+    <string name="settings_system_dm_sub">تحويل روابط HTTP البسيطة إلى مدير تنزيل النظام</string>
+    <string name="settings_browser_detect">اكتشاف الوسائط تلقائياً في المتصفح</string>
+    <string name="settings_storage_folder">مجلد حفظ التنزيلات (SAF)</string>
+    <string name="settings_reset_folder">استعادة MediaStore الافتراضي</string>
+    <string name="settings_ads_privacy">إعلانات AdMob وخصوصية الموافقة</string>
+    <string name="settings_privacy_options">إدارة خيارات خصوصية الإعلانات</string>
+    <string name="settings_ad_units">معرّفات الوحدات الإعلانية (معرّفات الاختبار نشطة)</string>
+    <string name="settings_save_ad_units">حفظ معرّفات الإعلانات</string>
+    <string name="settings_storage_free">المساحة المتاحة: %1$s</string>
+    <string name="settings_notif_perm">إذن الإشعارات</string>
+    <string name="settings_notif_grant">تفعيل إشعارات التنزيل</string>
+    <string name="settings_diagnostics">سجل تشخيص المحرك</string>
+    <string name="settings_legal_title">المصادر المدعومة والسياسات</string>
+    <string name="settings_legal_body">يدعم StreamVault روابط الوسائط المباشرة ومواقعك الخاصة والأرشيف العام ووسائط المشاع الإبداعي وبثوث HLS/DASH المصرح بها. يتم رفض المنصات المحمية بـ DRM أو المقيدة بشفافية.</string>
+    <string name="common_cancel">إلغاء</string>
+    <string name="common_close">إغلاق</string>
+    <string name="common_delete">حذف</string>
+    <string name="common_confirm_delete">هل تريد حذف هذا العنصر نهائياً؟</string>
+    <string name="common_error">خطأ</string>
+</resources>
