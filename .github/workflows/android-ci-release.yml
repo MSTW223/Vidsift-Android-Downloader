@@ -53,20 +53,33 @@ jobs:
           name: streamvault-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Build Signed Release APK & AAB (when GitHub Secrets are configured)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+      - name: Check signing secrets availability
+        id: check_signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Signed Release APK & AAB
+        if: steps.check_signing.outputs.has_signing == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/my-upload-key.jks"' EXIT
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
           export KEYSTORE_PATH="$RUNNER_TEMP/my-upload-key.jks"
           ./gradlew :app:assembleRelease :app:bundleRelease
-          rm -f "$RUNNER_TEMP/my-upload-key.jks"
 
       - name: Upload Signed Release APK & AAB artifacts
-        if: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+        if: steps.check_signing.outputs.has_signing == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: streamvault-release-artifacts
