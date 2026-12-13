@@ -12,7 +12,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 
-class AdConsentManager(private val appContext: Context) {
+class AdConsentManager(
+  private val appContext: Context,
+  private val onConsentUpdated: ((canRequestAds: Boolean, privacyOptionsRequired: Boolean) -> Unit)? = null,
+) {
 
   private val consentInformation: ConsentInformation? by lazy {
     if (isRobolectricRuntime()) null else UserMessagingPlatform.getConsentInformation(appContext)
@@ -82,15 +85,18 @@ class AdConsentManager(private val appContext: Context) {
     _canRequestAds.value = canRequest
     _isPrivacyOptionsRequired.value = privacyOptionsRequired
     _consentFlowCompleted.value = true
+    onConsentUpdated?.invoke(canRequest, privacyOptionsRequired)
   }
 
   private fun refreshStateAndInitAds() {
     val info = consentInformation ?: return
     val allowed = info.canRequestAds()
-    _canRequestAds.value = allowed
-    _isPrivacyOptionsRequired.value =
+    val privacyRequired =
       info.privacyOptionsRequirementStatus ==
         ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+    _canRequestAds.value = allowed
+    _isPrivacyOptionsRequired.value = privacyRequired
+    onConsentUpdated?.invoke(allowed, privacyRequired)
 
     if (allowed && !isRobolectricRuntime() && !isMobileAdsInitialized.getAndSet(true)) {
       MobileAds.initialize(appContext) {

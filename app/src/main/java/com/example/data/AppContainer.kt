@@ -6,6 +6,7 @@ import com.example.ads.AdManager
 import com.example.ads.InterstitialAdManager
 import com.example.ads.RewardManager
 import com.example.ads.RewardedAdManager
+import com.example.analytics.AnalyticsManager
 import com.example.database.StreamVaultDatabase
 import com.example.downloader.DownloadEngine
 import com.example.downloader.DownloadNotificationManager
@@ -39,6 +40,7 @@ class AppContainer(private val appContext: Context) {
   val probeService: MediaProbeService by lazy { MediaProbeService(socialRegistry = socialPlatformRegistry) }
   val downloadEngine: DownloadEngine by lazy { DownloadEngine(appContext) }
 
+  val analyticsManager: AnalyticsManager by lazy { AnalyticsManager(appContext) }
   val rewardManager: RewardManager by lazy { RewardManager(appContext) }
 
   val downloadRepository: DownloadRepository by lazy {
@@ -49,6 +51,7 @@ class AppContainer(private val appContext: Context) {
       settingsRepository = settingsRepository,
       systemDownloadManagerHelper = systemDownloadManagerHelper,
       rewardManager = rewardManager,
+      analyticsManager = analyticsManager,
     )
   }
 
@@ -56,7 +59,11 @@ class AppContainer(private val appContext: Context) {
     BookmarkRepository(database.bookmarkDao())
   }
 
-  val adConsentManager: AdConsentManager by lazy { AdConsentManager(appContext) }
+  val adConsentManager: AdConsentManager by lazy {
+    AdConsentManager(appContext) { canRequestAds, privacyRequired ->
+      analyticsManager.syncUmpConsent(canRequestAds, privacyRequired)
+    }
+  }
   val interstitialAdManager: InterstitialAdManager by lazy { InterstitialAdManager(appContext, adConsentManager) }
   val rewardedAdManager: RewardedAdManager by lazy {
     RewardedAdManager(appContext, adConsentManager, rewardManager)

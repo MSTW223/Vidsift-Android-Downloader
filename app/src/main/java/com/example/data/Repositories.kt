@@ -9,6 +9,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.example.ads.RewardManager
+import com.example.analytics.AnalyticsManager
 import com.example.database.BookmarkDao
 import com.example.database.BookmarkEntity
 import com.example.database.DownloadDao
@@ -39,6 +40,7 @@ class DownloadRepository(
   private val settingsRepository: SettingsRepository,
   private val systemDownloadManagerHelper: SystemDownloadManagerHelper,
   private val rewardManager: RewardManager? = null,
+  private val analyticsManager: AnalyticsManager? = null,
 ) {
 
   private val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
@@ -141,10 +143,12 @@ class DownloadRepository(
         if (dmId != null) {
           downloadDao.setSystemDownloadId(insertedId, dmId)
           downloadDao.updateStatus(insertedId, DownloadStatus.DOWNLOADING.name, null, System.currentTimeMillis())
+          analyticsManager?.logDownloadStarted(mediaType, DownloadType.SYSTEM_DM, probe)
           return EnqueueOutcome.Enqueued(insertedId)
         }
       }
 
+      analyticsManager?.logDownloadStarted(mediaType, format.downloadType, probe)
       promoteQueuedDownloads()
       EnqueueOutcome.Enqueued(insertedId)
     } catch (e: CancellationException) {

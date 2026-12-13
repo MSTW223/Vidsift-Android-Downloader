@@ -127,6 +127,8 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.analytics)
   implementation(libs.play.services.ads)
   implementation(libs.user.messaging.platform)
   implementation(libs.retrofit)

@@ -135,6 +135,11 @@ class DownloadWorker(
                 updatedAtMs = System.currentTimeMillis(),
               )
               notificationManager.notifyCompleted(downloadId, record.title)
+              container.analyticsManager.logDownloadCompleted(
+                mediaType = record.mediaType,
+                downloadType = record.downloadType,
+                finalBytes = execResult.finalBytes,
+              )
               AppLogger.d("DownloadWorker", "Completed #$downloadId -> $savedUri")
               Result.success(workDataOf(KEY_DOWNLOAD_ID to downloadId))
             },
@@ -142,6 +147,11 @@ class DownloadWorker(
               val msg = err.message ?: "Failed saving downloaded file"
               dao.updateStatus(downloadId, DownloadStatus.FAILED.name, msg, System.currentTimeMillis())
               notificationManager.notifyFailed(downloadId, record.title, msg)
+              container.analyticsManager.logDownloadFailed(
+                mediaType = record.mediaType,
+                downloadType = record.downloadType,
+                rawReason = "storage",
+              )
               Result.failure()
             },
           )
@@ -168,6 +178,11 @@ class DownloadWorker(
         is DownloadExecutionResult.Failed -> {
           dao.updateStatus(downloadId, DownloadStatus.FAILED.name, execResult.reason, System.currentTimeMillis())
           notificationManager.notifyFailed(downloadId, record.title, execResult.reason)
+          container.analyticsManager.logDownloadFailed(
+            mediaType = record.mediaType,
+            downloadType = record.downloadType,
+            rawReason = execResult.reason,
+          )
           Result.failure()
         }
       }
@@ -187,6 +202,13 @@ class DownloadWorker(
         )
       }
       runCatching { notificationManager.notifyFailed(downloadId, "Download", e.message ?: "Download failed") }
+      runCatching {
+        container.analyticsManager.logDownloadFailed(
+          mediaType = com.example.data.MediaType.VIDEO,
+          downloadType = com.example.data.DownloadType.DIRECT,
+          rawReason = "worker",
+        )
+      }
       runCatching { container.downloadRepository.promoteQueuedDownloads() }
       Result.failure()
     }

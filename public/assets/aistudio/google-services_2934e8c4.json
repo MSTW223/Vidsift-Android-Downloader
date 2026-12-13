@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "180204575216",
+    "project_id": "streamvault-analytics",
+    "storage_bucket": "streamvault-analytics.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:180204575216:android:0f5e3f092e4e493d1c2535",
+        "android_client_info": {
+          "package_name": "com.aistudio.streamvault.qtxmwp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA-CvIpcLTJa_hrLUrH_o_T5DU8lcZYMzY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
