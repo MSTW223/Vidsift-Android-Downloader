@@ -13,14 +13,41 @@ import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 class InterstitialAdManager(
   private val context: Context,
   private val consentManager: AdConsentManager,
+  private val timeSource: RewardTimeSource = SystemRewardTimeSource,
+  private val minCooldownMs: Long = DEFAULT_COOLDOWN_MS,
+  private val maxSessionImpressions: Int = DEFAULT_MAX_SESSION_IMPRESSIONS,
 ) {
   private var interstitialAd: InterstitialAd? = null
   private var isLoading = false
-  private var lastShownTimestampMs = 0L
-  private val minCooldownMs = 120_000L // Never spam ads or block downloads
+  private var hasShownInSession = false
+  private var lastShownElapsedMs = 0L
+  private var sessionImpressions = 0
 
-  fun preload(adUnitId: String) {
-    if (!consentManager.canRequestAds.value || isLoading || interstitialAd != null) return
+  fun isReady(): Boolean = interstitialAd != null
+
+  fun sessionImpressionCount(): Int = sessionImpressions
+
+  fun canShowInterstitial(
+    isDownloading: Boolean = false,
+    isPlayingMedia: Boolean = false,
+    isSensitiveOperation: Boolean = false,
+    isAdFree: Boolean = false,
+  ): Boolean {
+    if (!consentManager.canRequestAds.value) return false
+    if (isAdFree) return false
+    if (isDownloading || isPlayingMedia || isSensitiveOperation) return false
+    if (sessionImpressions >= maxSessionImpressions) return false
+    if (hasShownInSession) {
+      val elapsed = timeSource.elapsedRealtimeMs() - lastShownElapsedMs
+      if (elapsed < minCooldownMs) return false
+    }
+    return true
+  }
+
+  fun preload(adUnitId: String, isAdFree: Boolean = false) {
+    if (!consentManager.canRequestAds.value || isAdFree || adUnitId.isBlank()) return
+    if (isLoading || interstitialAd != null) return
+
     isLoading = true
     InterstitialAd.load(
       context,
@@ -42,29 +69,73 @@ class InterstitialAdManager(
     )
   }
 
-  fun showIfReadyAtTransition(activity: Activity, adUnitId: String, onCompleted: () -> Unit) {
-    val now = System.currentTimeMillis()
+  fun showIfReadyAtTransition(
+    activity: Activity,
+    adUnitId: String,
+    isDownloading: Boolean = false,
+    isPlayingMedia: Boolean = false,
+    isSensitiveOperation: Boolean = false,
+    isAdFree: Boolean = false,
+    onCompleted: () -> Unit,
+  ) {
+    val allowed =
+      canShowInterstitial(
+        isDownloading = isDownloading,
+        isPlayingMedia = isPlayingMedia,
+        isSensitiveOperation = isSensitiveOperation,
+        isAdFree = isAdFree,
+      )
     val ad = interstitialAd
-    if (ad == null || !consentManager.canRequestAds.value || (now - lastShownTimestampMs) < minCooldownMs) {
-      preload(adUnitId)
+    if (!allowed || ad == null || adUnitId.isBlank()) {
+      if (!isAdFree && consentManager.canRequestAds.value && ad == null) {
+        preload(adUnitId, isAdFree = isAdFree)
+      }
       onCompleted()
       return
+    }
+
+    var completed = false
+    val finishOnce = {
+      if (!completed) {
+        completed = true
+        onCompleted()
+      }
     }
 
     ad.fullScreenContentCallback =
       object : FullScreenContentCallback() {
         override fun onAdDismissedFullScreenContent() {
           interstitialAd = null
-          lastShownTimestampMs = System.currentTimeMillis()
-          preload(adUnitId)
-          onCompleted()
+          recordImpression()
+          preload(adUnitId, isAdFree = isAdFree)
+          finishOnce()
         }
 
         override fun onAdFailedToShowFullScreenContent(error: AdError) {
           interstitialAd = null
-          onCompleted()
+          AppLogger.w("AdMob", "Interstitial failed to show: ${error.message}")
+          preload(adUnitId, isAdFree = isAdFree)
+          finishOnce()
         }
       }
-    ad.show(activity)
+
+    try {
+      ad.show(activity)
+    } catch (e: Exception) {
+      AppLogger.w("AdMob", "Interstitial show exception: ${e.message}")
+      interstitialAd = null
+      finishOnce()
+    }
+  }
+
+  internal fun recordImpression() {
+    hasShownInSession = true
+    lastShownElapsedMs = timeSource.elapsedRealtimeMs()
+    sessionImpressions += 1
+  }
+
+  companion object {
+    const val DEFAULT_COOLDOWN_MS = 120_000L
+    const val DEFAULT_MAX_SESSION_IMPRESSIONS = 3
   }
 }

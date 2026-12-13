@@ -2,7 +2,10 @@ package com.example.data
 
 import android.content.Context
 import com.example.ads.AdConsentManager
+import com.example.ads.AdManager
 import com.example.ads.InterstitialAdManager
+import com.example.ads.RewardManager
+import com.example.ads.RewardedAdManager
 import com.example.database.StreamVaultDatabase
 import com.example.downloader.DownloadEngine
 import com.example.downloader.DownloadNotificationManager
@@ -36,6 +39,8 @@ class AppContainer(private val appContext: Context) {
   val probeService: MediaProbeService by lazy { MediaProbeService(socialRegistry = socialPlatformRegistry) }
   val downloadEngine: DownloadEngine by lazy { DownloadEngine(appContext) }
 
+  val rewardManager: RewardManager by lazy { RewardManager(appContext) }
+
   val downloadRepository: DownloadRepository by lazy {
     DownloadRepository(
       context = appContext,
@@ -43,6 +48,7 @@ class AppContainer(private val appContext: Context) {
       storageManager = storageManager,
       settingsRepository = settingsRepository,
       systemDownloadManagerHelper = systemDownloadManagerHelper,
+      rewardManager = rewardManager,
     )
   }
 
@@ -52,6 +58,17 @@ class AppContainer(private val appContext: Context) {
 
   val adConsentManager: AdConsentManager by lazy { AdConsentManager(appContext) }
   val interstitialAdManager: InterstitialAdManager by lazy { InterstitialAdManager(appContext, adConsentManager) }
+  val rewardedAdManager: RewardedAdManager by lazy {
+    RewardedAdManager(appContext, adConsentManager, rewardManager)
+  }
+  val adManager: AdManager by lazy {
+    AdManager(
+      consentManager = adConsentManager,
+      rewardManager = rewardManager,
+      interstitialAdManager = interstitialAdManager,
+      rewardedAdManager = rewardedAdManager,
+    )
+  }
 
   fun initializeOnAppStart() {
     notificationManager.ensureChannels()

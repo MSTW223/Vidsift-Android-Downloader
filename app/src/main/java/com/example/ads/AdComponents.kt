@@ -1,12 +1,16 @@
 package com.example.ads
 
+import android.content.Context
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.utils.AppLogger
@@ -33,45 +38,63 @@ import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdOptions
 import com.google.android.gms.ads.nativead.NativeAdView
 
+/**
+ * Anchored adaptive Banner Ad bar that:
+ * - Respects UMP consent, HIDE_BANNER reward, and future Premium state (`shouldShowBanner`).
+ * - Collapses to 0.dp height until loaded (never leaves an empty blank gap if load fails).
+ * - Cleans up AdView on disposal.
+ */
 @Composable
 fun BannerAdBar(
   adUnitId: String,
-  canRequestAds: Boolean,
+  shouldShowBanner: Boolean,
   modifier: Modifier = Modifier,
 ) {
-  if (!canRequestAds || adUnitId.isBlank()) return
-  var adLoaded by remember(adUnitId) { mutableStateOf(false) }
+  if (!shouldShowBanner || adUnitId.isBlank()) return
+  var adLoaded by remember(adUnitId, shouldShowBanner) { mutableStateOf(false) }
 
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-  ) {
-    AndroidView(
-      modifier = Modifier.fillMaxWidth(),
-      factory = { context ->
-        AdView(context).apply {
-          setAdSize(AdSize.BANNER)
-          this.adUnitId = adUnitId
-          adListener =
-            object : AdListener() {
-              override fun onAdLoaded() {
-                adLoaded = true
-              }
+  BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val availableWidthDp = maxWidth.value.toInt().coerceAtLeast(320)
+    Surface(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .then(if (adLoaded) Modifier.testTag("banner_ad_bar") else Modifier.height(0.dp)),
+      color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+      AndroidView(
+        modifier = Modifier.fillMaxWidth(),
+        factory = { context ->
+          val adSize = resolveAdaptiveBannerSize(context, availableWidthDp)
+          AdView(context).apply {
+            setAdSize(adSize)
+            this.adUnitId = adUnitId
+            adListener =
+              object : AdListener() {
+                override fun onAdLoaded() {
+                  adLoaded = true
+                }
 
-              override fun onAdFailedToLoad(error: LoadAdError) {
-                adLoaded = false
-                AppLogger.w("AdMob", "Banner load failed: ${error.message}")
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                  adLoaded = false
+                  AppLogger.w("AdMob", "Banner load failed: ${error.message}")
+                }
               }
-            }
-          loadAd(AdRequest.Builder().build())
-        }
-      },
-      onRelease = { adView ->
-        adView.destroy()
-      },
-    )
+            loadAd(AdRequest.Builder().build())
+          }
+        },
+        onRelease = { adView ->
+          adView.destroy()
+        },
+      )
+    }
   }
 }
+
+private fun resolveAdaptiveBannerSize(context: Context, widthDp: Int): AdSize =
+  runCatching {
+    AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp)
+  }.getOrDefault(AdSize.BANNER)
 
 @Composable
 fun NativeAdCard(

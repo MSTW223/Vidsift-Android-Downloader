@@ -217,4 +217,31 @@
     <string name="accounts_client_id_hint">أدخل Client ID الرسمي الخاص بك (اختياري)</string>
     <string name="accounts_save_client_id">حفظ</string>
     <string name="accounts_no_auth_needed">لا يتطلب تسجيل دخول</string>
+
+    <!-- AdMob & Optional Rewarded Boosts -->
+    <string name="rewards_section_title">مزايا إضافية اختيارية</string>
+    <string name="rewards_section_subtitle">اختياري 100% — جميع التنزيلات مجانية بدون إعلانات. شاهد إعلان مكافأة قصير لتفعيل ميزة مؤقتة.</string>
+    <string name="reward_concurrent_title">تنزيلات متزامنة إضافية (+2 خانات)</string>
+    <string name="reward_concurrent_desc">تفعيل تنزيلين إضافيين في الوقت نفسه لمدة 60 دقيقة.</string>
+    <string name="reward_hide_banner_title">وضع إخفاء البانر</string>
+    <string name="reward_hide_banner_desc">إخفاء إعلانات البانر في التطبيق لمدة 30 دقيقة.</string>
+    <string name="reward_priority_title">أولوية طابور التنزيل</string>
+    <string name="reward_priority_desc">منح التنزيلات الجديدة أولوية البدء السريع لمدة 60 دقيقة.</string>
+    <string name="reward_dialog_title">تفعيل ميزة اختيارية</string>
+    <string name="reward_dialog_duration">المدة: %1$d دقيقة</string>
+    <string name="reward_dialog_optional_note">مشاهدة هذا الإعلان اختيارية تماماً ولن تمنعك أبداً من تنزيل الوسائط.</string>
+    <string name="reward_dialog_watch_btn">مشاهدة الإعلان</string>
+    <string name="reward_dialog_not_now">ليس الآن</string>
+    <string name="reward_active_badge">نشط • متبقي %1$d د</string>
+    <string name="reward_unlock_btn">تفعيل</string>
+    <string name="reward_ad_loading_btn">جارٍ التحميل…</string>
+    <string name="reward_unlocked_toast">تم تفعيل الميزة بنجاح!</string>
+    <string name="reward_not_earned_toast">تم إغلاق الإعلان مبكراً — لم يتم منح المكافأة.</string>
+    <string name="reward_unavailable_toast">إعلان المكافأة غير جاهز حالياً، يرجى المحاولة بعد قليل.</string>
+    <string name="settings_ad_mode_test">الوضع النشط: إعلانات اختبار جوجل (نسخة التطوير)</string>
+    <string name="settings_ad_mode_prod">الوضع النشط: وحدات AdMob الرسمية (نسخة الإنتاج)</string>
+    <string name="settings_ad_units_debug_note">تفرض نسخ التطوير معرّفات الاختبار الرسمية تلقائياً لحماية الحساب.</string>
+    <string name="settings_rewarded_unit_label">معرّف إعلان المكافأة (Rewarded)</string>
+    <string name="settings_privacy_status_ready">حالة الموافقة: جاهز لطلب الإعلانات</string>
+    <string name="settings_privacy_status_restricted">حالة الموافقة: قيد الانتظار أو مقيدة</string>
 </resources>

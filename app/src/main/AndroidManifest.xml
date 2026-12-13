@@ -36,10 +36,10 @@
         android:theme="@style/Theme.MyApplication"
         android:usesCleartextTraffic="true">
 
-        <!-- Google Mobile Ads Test App ID (replace with production App ID before release) -->
+        <!-- Google Mobile Ads App ID (debug uses test ID, release uses official production ID via Gradle) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="${admobAppId}" />
 
         <activity
             android:name=".MainActivity"

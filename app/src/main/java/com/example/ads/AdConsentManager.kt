@@ -25,6 +25,9 @@ class AdConsentManager(private val appContext: Context) {
   private val _isPrivacyOptionsRequired = MutableStateFlow(false)
   val isPrivacyOptionsRequired: StateFlow<Boolean> = _isPrivacyOptionsRequired.asStateFlow()
 
+  private val _consentFlowCompleted = MutableStateFlow(false)
+  val consentFlowCompleted: StateFlow<Boolean> = _consentFlowCompleted.asStateFlow()
+
   fun gatherConsentAndInitialize(activity: Activity) {
     val params =
       ConsentRequestParameters.Builder()
@@ -39,15 +42,18 @@ class AdConsentManager(private val appContext: Context) {
           if (loadAndShowError != null) {
             AppLogger.w("AdConsent", "Consent form warning: ${loadAndShowError.message}")
           }
+          _consentFlowCompleted.value = true
           refreshStateAndInitAds()
         }
       },
       { requestConsentError ->
         AppLogger.w("AdConsent", "Consent info update unavailable: ${requestConsentError.message}")
+        _consentFlowCompleted.value = true
         refreshStateAndInitAds()
       },
     )
-    // Also check cached consent from previous session
+
+    // Respect cached consent state from previous sessions without overriding denied consent
     refreshStateAndInitAds()
   }
 
@@ -59,6 +65,12 @@ class AdConsentManager(private val appContext: Context) {
       refreshStateAndInitAds()
       onDismissed()
     }
+  }
+
+  internal fun setConsentStateForTest(canRequest: Boolean, privacyOptionsRequired: Boolean = false) {
+    _canRequestAds.value = canRequest
+    _isPrivacyOptionsRequired.value = privacyOptionsRequired
+    _consentFlowCompleted.value = true
   }
 
   private fun refreshStateAndInitAds() {

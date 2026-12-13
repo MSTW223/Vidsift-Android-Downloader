@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ads.AdConfig
 import com.example.data.AppLanguage
 import com.example.data.AppSettings
 import com.example.data.AppThemeMode
@@ -29,6 +30,7 @@ class SettingsRepository(private val context: Context) {
     val BROWSER_AUTO_DETECT = booleanPreferencesKey("browser_auto_detect")
     val BANNER_AD_UNIT = stringPreferencesKey("banner_ad_unit")
     val INTERSTITIAL_AD_UNIT = stringPreferencesKey("interstitial_ad_unit")
+    val REWARDED_AD_UNIT = stringPreferencesKey("rewarded_ad_unit")
     val NATIVE_AD_UNIT = stringPreferencesKey("native_ad_unit")
   }
 
@@ -45,9 +47,10 @@ class SettingsRepository(private val context: Context) {
         safFolderDisplayName = prefs[Keys.SAF_FOLDER_NAME],
         useSystemDownloadManager = prefs[Keys.USE_SYSTEM_DM] ?: false,
         browserAutoDetectMedia = prefs[Keys.BROWSER_AUTO_DETECT] ?: true,
-        bannerAdUnitId = prefs[Keys.BANNER_AD_UNIT] ?: "ca-app-pub-3940256099942544/6300978111",
-        interstitialAdUnitId = prefs[Keys.INTERSTITIAL_AD_UNIT] ?: "ca-app-pub-3940256099942544/1033173712",
-        nativeAdUnitId = prefs[Keys.NATIVE_AD_UNIT] ?: "ca-app-pub-3940256099942544/2247696110",
+        bannerAdUnitId = AdConfig.sanitizeBannerUnitId(prefs[Keys.BANNER_AD_UNIT]),
+        interstitialAdUnitId = AdConfig.sanitizeInterstitialUnitId(prefs[Keys.INTERSTITIAL_AD_UNIT]),
+        rewardedAdUnitId = AdConfig.sanitizeRewardedUnitId(prefs[Keys.REWARDED_AD_UNIT]),
+        nativeAdUnitId = AdConfig.sanitizeNativeUnitId(prefs[Keys.NATIVE_AD_UNIT]),
       )
     }
 
@@ -87,10 +90,16 @@ class SettingsRepository(private val context: Context) {
     context.settingsDataStore.edit { it[Keys.BROWSER_AUTO_DETECT] = enabled }
   }
 
-  suspend fun setCustomAdUnits(banner: String, interstitial: String, nativeUnit: String) {
+  suspend fun setCustomAdUnits(
+    banner: String,
+    interstitial: String,
+    nativeUnit: String,
+    rewarded: String = "",
+  ) {
     context.settingsDataStore.edit {
       if (banner.isNotBlank()) it[Keys.BANNER_AD_UNIT] = banner.trim()
       if (interstitial.isNotBlank()) it[Keys.INTERSTITIAL_AD_UNIT] = interstitial.trim()
+      if (rewarded.isNotBlank()) it[Keys.REWARDED_AD_UNIT] = rewarded.trim()
       if (nativeUnit.isNotBlank()) it[Keys.NATIVE_AD_UNIT] = nativeUnit.trim()
     }
   }

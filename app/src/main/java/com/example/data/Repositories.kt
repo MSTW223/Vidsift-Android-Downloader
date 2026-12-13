@@ -8,6 +8,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.example.ads.RewardManager
 import com.example.database.BookmarkDao
 import com.example.database.BookmarkEntity
 import com.example.database.DownloadDao
@@ -37,6 +38,7 @@ class DownloadRepository(
   private val storageManager: MediaStorageManager,
   private val settingsRepository: SettingsRepository,
   private val systemDownloadManagerHelper: SystemDownloadManagerHelper,
+  private val rewardManager: RewardManager? = null,
 ) {
 
   private val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
@@ -159,15 +161,23 @@ class DownloadRepository(
   suspend fun promoteQueuedDownloads() {
     try {
       val settings = settingsRepository.settings.first()
-      val maxConcurrent = settings.maxSimultaneousDownloads.coerceIn(1, 5)
+      val extraSlots = rewardManager?.effectiveExtraConcurrentSlots() ?: 0
+      val maxConcurrent = (settings.maxSimultaneousDownloads.coerceIn(1, 5) + extraSlots).coerceAtMost(8)
       val activeCount = downloadDao.countActiveDownloading()
       val slotsAvailable = (maxConcurrent - activeCount).coerceAtLeast(0)
       if (slotsAvailable == 0) return
 
-      val queued =
+      val queuedCandidates =
         downloadDao.getActiveOrQueued()
           .filter { it.status == DownloadStatus.QUEUED.name }
-          .take(slotsAvailable)
+      val prioritized =
+        if (rewardManager?.isQueuePriorityActive() == true) {
+          // Promote newly added or smaller quick-complete downloads ahead of older stalled queue entries
+          queuedCandidates.sortedByDescending { it.createdAtMs }
+        } else {
+          queuedCandidates
+        }
+      val queued = prioritized.take(slotsAvailable)
 
       for (item in queued) {
         scheduleWorker(item.id, settings.wifiOnlyDownloads)

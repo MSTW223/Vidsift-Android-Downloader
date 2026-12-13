@@ -1,11 +1,16 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.StreamVaultApplication
+import com.example.ads.AdUiState
+import com.example.ads.RewardType
+import com.example.ads.RewardedAdOutcome
 import com.example.data.AppLanguage
 import com.example.data.AppSettings
 import com.example.data.AppThemeMode
@@ -57,7 +62,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   private val container = (application as StreamVaultApplication).container
   val adConsentManager = container.adConsentManager
   val interstitialAdManager = container.interstitialAdManager
+  val rewardManager = container.rewardManager
+  val adManager = container.adManager
   val storageManager = container.storageManager
+
+  val adUiState: StateFlow<AdUiState> = adManager.uiState
 
   val settings: StateFlow<AppSettings> =
     container.settingsRepository.settings.stateIn(
@@ -106,6 +115,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   init {
     refreshLocalFiles()
     runCatching { container.platformAuthManager.refreshAccountStates() }
+    adManager.refreshRewardExpirations()
+    viewModelScope.launch {
+      while (true) {
+        kotlinx.coroutines.delay(30_000L)
+        adManager.refreshRewardExpirations()
+      }
+    }
+  }
+
+  fun showRewardedBoost(activity: Activity, rewardType: RewardType) {
+    adManager.showRewardedBoostAd(
+      activity = activity,
+      rewardType = rewardType,
+      rewardedUnitId = settings.value.rewardedAdUnitId,
+    ) { outcome ->
+      val app = getApplication<Application>()
+      when (outcome) {
+        is RewardedAdOutcome.RewardGranted -> {
+          if (rewardType == RewardType.EXTRA_CONCURRENT_DOWNLOADS || rewardType == RewardType.QUEUE_PRIORITY) {
+            viewModelScope.launch { container.downloadRepository.promoteQueuedDownloads() }
+          }
+          _snackMessage.value = app.getString(R.string.reward_unlocked_toast)
+        }
+        RewardedAdOutcome.DismissedWithoutReward -> {
+          _snackMessage.value = app.getString(R.string.reward_not_earned_toast)
+        }
+        is RewardedAdOutcome.Failed -> {
+          _snackMessage.value = app.getString(R.string.reward_unavailable_toast)
+        }
+      }
+    }
+  }
+
+  fun refreshRewards() {
+    adManager.refreshRewardExpirations()
   }
 
   fun clearSnack() {
@@ -381,9 +425,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch { container.settingsRepository.setBrowserAutoDetectMedia(enabled) }
   }
 
-  fun setCustomAdUnits(banner: String, interstitial: String, nativeUnit: String) {
+  fun setCustomAdUnits(banner: String, interstitial: String, nativeUnit: String, rewarded: String = "") {
     viewModelScope.launch {
-      container.settingsRepository.setCustomAdUnits(banner, interstitial, nativeUnit)
+      container.settingsRepository.setCustomAdUnits(banner, interstitial, nativeUnit, rewarded)
       _snackMessage.value = "AdMob Unit IDs updated"
     }
   }

@@ -44,7 +44,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.R
+import com.example.ads.AdUiState
+import com.example.ads.OptionalRewardBoostsCard
+import com.example.ads.RewardConfirmationDialog
+import com.example.ads.RewardType
 import com.example.data.AppLanguage
 import com.example.data.AppSettings
 import com.example.data.AppThemeMode
@@ -64,9 +69,11 @@ fun SettingsScreen(
   onSetUseSystemDm: (Boolean) -> Unit,
   onSetBrowserAutoDetect: (Boolean) -> Unit,
   onSetSafFolder: (String?, String?) -> Unit,
-  onSetCustomAdUnits: (String, String, String) -> Unit,
+  onSetCustomAdUnits: (String, String, String, String) -> Unit,
   onOpenPrivacyOptions: (Activity) -> Unit,
   onOpenConnectedAccounts: () -> Unit = {},
+  adUiState: AdUiState = AdUiState(),
+  onRequestReward: (RewardType) -> Unit = {},
 ) {
   val context = LocalContext.current
   val activity = context as? Activity
@@ -74,7 +81,9 @@ fun SettingsScreen(
 
   var bannerUnit by remember(settings.bannerAdUnitId) { mutableStateOf(settings.bannerAdUnitId) }
   var interstitialUnit by remember(settings.interstitialAdUnitId) { mutableStateOf(settings.interstitialAdUnitId) }
+  var rewardedUnit by remember(settings.rewardedAdUnitId) { mutableStateOf(settings.rewardedAdUnitId) }
   var nativeUnit by remember(settings.nativeAdUnitId) { mutableStateOf(settings.nativeAdUnitId) }
+  var pendingConfirmReward by remember { mutableStateOf<RewardType?>(null) }
 
   var hasNotifPerm by remember {
     mutableStateOf(
@@ -251,6 +260,17 @@ fun SettingsScreen(
       }
     }
 
+    // Optional Rewarded Boosts
+    item {
+      OptionalRewardBoostsCard(
+        rewardState = adUiState.rewardState,
+        rewardedAdState = adUiState.rewardedAdState,
+        canRequestAds = adUiState.canRequestAds,
+        isPremiumAdFree = adUiState.isPremiumAdFree,
+        onRequestUnlock = { rewardType -> pendingConfirmReward = rewardType },
+      )
+    }
+
     // AdMob & Privacy Consent (UMP)
     item {
       Card(
@@ -260,36 +280,76 @@ fun SettingsScreen(
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text(stringResource(R.string.settings_ads_privacy), style = MaterialTheme.typography.titleMedium)
 
+          Text(
+            text =
+              if (BuildConfig.DEBUG) stringResource(R.string.settings_ad_mode_test)
+              else stringResource(R.string.settings_ad_mode_prod),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("settings_ad_mode_label"),
+          )
+
+          Text(
+            text =
+              if (adUiState.canRequestAds) stringResource(R.string.settings_privacy_status_ready)
+              else stringResource(R.string.settings_privacy_status_restricted),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+
           if (isPrivacyOptionsRequired && activity != null) {
-            OutlinedButton(onClick = { onOpenPrivacyOptions(activity) }) {
+            OutlinedButton(
+              onClick = { onOpenPrivacyOptions(activity) },
+              modifier = Modifier.testTag("settings_privacy_options_btn"),
+            ) {
               Text(stringResource(R.string.settings_privacy_options))
             }
           }
 
-          Text(stringResource(R.string.settings_ad_units), style = MaterialTheme.typography.labelMedium)
+          if (BuildConfig.DEBUG) {
+            Text(
+              text = stringResource(R.string.settings_ad_units_debug_note),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+
           OutlinedTextField(
             value = bannerUnit,
-            onValueChange = { bannerUnit = it },
+            onValueChange = { if (!BuildConfig.DEBUG) bannerUnit = it },
+            readOnly = BuildConfig.DEBUG,
             label = { Text("Banner Ad Unit ID") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
           OutlinedTextField(
             value = interstitialUnit,
-            onValueChange = { interstitialUnit = it },
+            onValueChange = { if (!BuildConfig.DEBUG) interstitialUnit = it },
+            readOnly = BuildConfig.DEBUG,
             label = { Text("Interstitial Ad Unit ID") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
           OutlinedTextField(
+            value = rewardedUnit,
+            onValueChange = { if (!BuildConfig.DEBUG) rewardedUnit = it },
+            readOnly = BuildConfig.DEBUG,
+            label = { Text(stringResource(R.string.settings_rewarded_unit_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
             value = nativeUnit,
-            onValueChange = { nativeUnit = it },
+            onValueChange = { if (!BuildConfig.DEBUG) nativeUnit = it },
+            readOnly = BuildConfig.DEBUG,
             label = { Text("Native Ad Unit ID") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
-          Button(onClick = { onSetCustomAdUnits(bannerUnit, interstitialUnit, nativeUnit) }) {
-            Text(stringResource(R.string.settings_save_ad_units))
+          if (!BuildConfig.DEBUG) {
+            Button(onClick = { onSetCustomAdUnits(bannerUnit, interstitialUnit, nativeUnit, rewardedUnit) }) {
+              Text(stringResource(R.string.settings_save_ad_units))
+            }
           }
         }
       }
@@ -342,6 +402,17 @@ fun SettingsScreen(
         }
       }
     }
+  }
+
+  pendingConfirmReward?.let { rewardType ->
+    RewardConfirmationDialog(
+      rewardType = rewardType,
+      onConfirmWatch = {
+        pendingConfirmReward = null
+        onRequestReward(rewardType)
+      },
+      onDismiss = { pendingConfirmReward = null },
+    )
   }
 }
 

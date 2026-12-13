@@ -217,4 +217,31 @@
     <string name="accounts_client_id_hint">Optional official Developer Client ID</string>
     <string name="accounts_save_client_id">Save ID</string>
     <string name="accounts_no_auth_needed">No Sign-In Needed</string>
+
+    <!-- AdMob & Optional Rewarded Boosts -->
+    <string name="rewards_section_title">Optional Boosts</string>
+    <string name="rewards_section_subtitle">100% optional — all downloads work free without ads. Watch a short video ad to unlock temporary perks.</string>
+    <string name="reward_concurrent_title">Extra Parallel Downloads (+2 Slots)</string>
+    <string name="reward_concurrent_desc">Run up to 2 additional simultaneous downloads for 60 minutes.</string>
+    <string name="reward_hide_banner_title">Ad-Free Banner Mode</string>
+    <string name="reward_hide_banner_desc">Hide all banner ads across the app for 30 minutes.</string>
+    <string name="reward_priority_title">Queue Priority Boost</string>
+    <string name="reward_priority_desc">Prioritize newly queued downloads ahead of older entries for 60 minutes.</string>
+    <string name="reward_dialog_title">Unlock Optional Boost</string>
+    <string name="reward_dialog_duration">Duration: %1$d minutes</string>
+    <string name="reward_dialog_optional_note">Watching this ad is completely optional and never required to download media.</string>
+    <string name="reward_dialog_watch_btn">Watch Ad</string>
+    <string name="reward_dialog_not_now">Not Now</string>
+    <string name="reward_active_badge">Active • %1$d min left</string>
+    <string name="reward_unlock_btn">Unlock</string>
+    <string name="reward_ad_loading_btn">Loading Ad…</string>
+    <string name="reward_unlocked_toast">Reward boost unlocked!</string>
+    <string name="reward_not_earned_toast">Ad closed early — no reward was granted.</string>
+    <string name="reward_unavailable_toast">Rewarded ad is not ready right now. Try again shortly.</string>
+    <string name="settings_ad_mode_test">Active Mode: Google Test Ads (Debug)</string>
+    <string name="settings_ad_mode_prod">Active Mode: Official AdMob Units (Release)</string>
+    <string name="settings_ad_units_debug_note">Debug builds always enforce Google official test IDs for safety.</string>
+    <string name="settings_rewarded_unit_label">Rewarded Ad Unit ID</string>
+    <string name="settings_privacy_status_ready">Consent Status: Ready to request ads</string>
+    <string name="settings_privacy_status_restricted">Consent Status: Awaiting consent or limited</string>
 </resources>

@@ -40,6 +40,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +56,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ads.RewardBoostChipsRow
+import com.example.ads.RewardConfirmationDialog
+import com.example.ads.RewardState
+import com.example.ads.RewardType
 import com.example.data.DownloadCategory
 import com.example.data.DownloadRecord
 import com.example.data.DownloadStatus
@@ -69,8 +75,13 @@ fun DownloadManagerScreen(
   onRetry: (Long) -> Unit,
   onDelete: (Long) -> Unit,
   onOpen: (DownloadRecord) -> Unit,
+  rewardState: RewardState = RewardState(),
+  canRequestAds: Boolean = false,
+  isPremiumAdFree: Boolean = false,
+  onRequestReward: (RewardType) -> Unit = {},
 ) {
   var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+  var pendingConfirmReward by remember { mutableStateOf<RewardType?>(null) }
   val categories = DownloadCategory.entries
   val activeCategory = categories[selectedTab]
   val filtered = downloads.filter { it.category == activeCategory }
@@ -101,6 +112,17 @@ fun DownloadManagerScreen(
       }
     }
 
+    RewardBoostChipsRow(
+      rewardState = rewardState,
+      canRequestAds = canRequestAds,
+      isPremiumAdFree = isPremiumAdFree,
+      onSelectReward = { type ->
+        if (!rewardState.isActive(type)) {
+          pendingConfirmReward = type
+        }
+      },
+    )
+
     if (filtered.isEmpty()) {
       EmptyDownloadsState(modifier = Modifier.fillMaxSize())
     } else {
@@ -122,6 +144,17 @@ fun DownloadManagerScreen(
         }
       }
     }
+  }
+
+  pendingConfirmReward?.let { rewardType ->
+    RewardConfirmationDialog(
+      rewardType = rewardType,
+      onConfirmWatch = {
+        pendingConfirmReward = null
+        onRequestReward(rewardType)
+      },
+      onDismiss = { pendingConfirmReward = null },
+    )
   }
 }
 

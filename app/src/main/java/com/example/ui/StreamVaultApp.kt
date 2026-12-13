@@ -110,8 +110,9 @@ fun StreamVaultApp(
   val fileSortField by viewModel.fileSortField.collectAsStateWithLifecycle()
   val fileSortAsc by viewModel.fileSortAsc.collectAsStateWithLifecycle()
   val snackMessage by viewModel.snackMessage.collectAsStateWithLifecycle()
-  val canRequestAds by viewModel.adConsentManager.canRequestAds.collectAsStateWithLifecycle()
-  val isPrivacyOptionsRequired by viewModel.adConsentManager.isPrivacyOptionsRequired.collectAsStateWithLifecycle()
+  val adUiState by viewModel.adUiState.collectAsStateWithLifecycle()
+  val canRequestAds = adUiState.canRequestAds
+  val isPrivacyOptionsRequired = adUiState.isPrivacyOptionsRequired
   val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
 
   var isVideoFullscreen by rememberSaveable { mutableStateOf(false) }
@@ -130,9 +131,17 @@ fun StreamVaultApp(
     }
   }
 
-  LaunchedEffect(canRequestAds, settings.interstitialAdUnitId) {
+  LaunchedEffect(
+    canRequestAds,
+    adUiState.isPremiumAdFree,
+    settings.interstitialAdUnitId,
+    settings.rewardedAdUnitId,
+  ) {
     if (canRequestAds) {
-      viewModel.interstitialAdManager.preload(settings.interstitialAdUnitId)
+      viewModel.adManager.preloadAds(
+        interstitialUnitId = settings.interstitialAdUnitId,
+        rewardedUnitId = settings.rewardedAdUnitId,
+      )
     }
   }
 
@@ -201,9 +210,12 @@ fun StreamVaultApp(
               onClick = {
                 val exitAction = { navController.popBackStack(); Unit }
                 if (currentDestination?.hasRoute<AppRoute.VideoPlayer>() == true && activity != null) {
-                  viewModel.interstitialAdManager.showIfReadyAtTransition(
+                  viewModel.adManager.showInterstitialAtTransition(
                     activity = activity,
-                    adUnitId = settings.interstitialAdUnitId,
+                    interstitialUnitId = settings.interstitialAdUnitId,
+                    isDownloading = activeCount > 0,
+                    isPlayingMedia = false,
+                    isSensitiveOperation = false,
                     onCompleted = exitAction,
                   )
                 } else {
@@ -226,11 +238,12 @@ fun StreamVaultApp(
       }
     },
     bottomBar = {
-      if (!useRail && !isVideoFullscreen) {
+      val hideBannerOnPlayer = isVideoFullscreen || currentDestination?.hasRoute<AppRoute.VideoPlayer>() == true
+      if (!useRail && !hideBannerOnPlayer) {
         Column {
           BannerAdBar(
             adUnitId = settings.bannerAdUnitId,
-            canRequestAds = canRequestAds,
+            shouldShowBanner = adUiState.shouldShowBanner,
           )
           NavigationBar {
             primaryNavItems.forEach { item ->
@@ -325,19 +338,21 @@ fun StreamVaultApp(
         }
       }
 
-      Box(modifier = Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        NavHost(
-          navController = navController,
-          startDestination = AppRoute.Home,
-          modifier =
-            if (isVideoFullscreen) Modifier.fillMaxSize()
-            else Modifier.fillMaxSize().widthIn(max = 900.dp),
-        ) {
+      val hideBannerOnPlayer = isVideoFullscreen || currentDestination?.hasRoute<AppRoute.VideoPlayer>() == true
+      Column(modifier = Modifier.weight(1f).fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+          NavHost(
+            navController = navController,
+            startDestination = AppRoute.Home,
+            modifier =
+              if (isVideoFullscreen) Modifier.fillMaxSize()
+              else Modifier.fillMaxSize().widthIn(max = 900.dp),
+          ) {
           composable<AppRoute.Home> {
             HomeScreen(
               downloads = downloads,
               settings = settings,
-              canRequestAds = canRequestAds,
+              canRequestAds = adUiState.shouldShowNativeAds,
               onInspectVideoUrl = { url ->
                 navController.navigate(AppRoute.VideoDownloader(initialUrl = url))
               },
@@ -504,6 +519,14 @@ fun StreamVaultApp(
                   navController.navigate(AppRoute.FileManager)
                 }
               },
+              rewardState = adUiState.rewardState,
+              canRequestAds = adUiState.canRequestAds,
+              isPremiumAdFree = adUiState.isPremiumAdFree,
+              onRequestReward = { rewardType ->
+                if (activity != null) {
+                  viewModel.showRewardedBoost(activity, rewardType)
+                }
+              },
             )
           }
 
@@ -599,8 +622,21 @@ fun StreamVaultApp(
                 viewModel.adConsentManager.showPrivacyOptionsForm(act)
               },
               onOpenConnectedAccounts = { navController.navigate(AppRoute.ConnectedAccounts) },
+              adUiState = adUiState,
+              onRequestReward = { rewardType ->
+                if (activity != null) {
+                  viewModel.showRewardedBoost(activity, rewardType)
+                }
+              },
             )
           }
+        }
+        }
+        if (useRail && !hideBannerOnPlayer) {
+          BannerAdBar(
+            adUnitId = settings.bannerAdUnitId,
+            shouldShowBanner = adUiState.shouldShowBanner,
+          )
         }
       }
     }

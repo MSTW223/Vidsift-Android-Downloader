@@ -185,9 +185,10 @@ data class AppSettings(
   val safFolderDisplayName: String? = null,
   val useSystemDownloadManager: Boolean = false,
   val browserAutoDetectMedia: Boolean = true,
-  val bannerAdUnitId: String = "ca-app-pub-3940256099942544/6300978111",
-  val interstitialAdUnitId: String = "ca-app-pub-3940256099942544/1033173712",
-  val nativeAdUnitId: String = "ca-app-pub-3940256099942544/2247696110",
+  val bannerAdUnitId: String = com.example.ads.AdConfig.current().bannerAdUnitId,
+  val interstitialAdUnitId: String = com.example.ads.AdConfig.current().interstitialAdUnitId,
+  val rewardedAdUnitId: String = com.example.ads.AdConfig.current().rewardedAdUnitId,
+  val nativeAdUnitId: String = com.example.ads.AdConfig.current().nativeAdUnitId,
 )
 
 data class PublicSampleMedia(
