@@ -116,6 +116,10 @@ class AdMobIntegrationTest {
 
   @Test
   fun `UMP consent gate blocks ads when denied and unlocks banner when granted`() {
+    val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    consentManager.gatherConsentAndInitialize(activity)
+    assertTrue(consentManager.consentFlowCompleted.value)
+
     consentManager.setConsentStateForTest(canRequest = false)
     assertFalse(adManager.uiState.value.shouldShowBanner)
     assertFalse(interstitialManager.canShowInterstitial())

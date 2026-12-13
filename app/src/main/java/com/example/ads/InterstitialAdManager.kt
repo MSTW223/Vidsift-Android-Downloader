@@ -45,6 +45,7 @@ class InterstitialAdManager(
   }
 
   fun preload(adUnitId: String, isAdFree: Boolean = false) {
+    if (isRobolectricRuntime()) return
     if (!consentManager.canRequestAds.value || isAdFree || adUnitId.isBlank()) return
     if (isLoading || interstitialAd != null) return
 

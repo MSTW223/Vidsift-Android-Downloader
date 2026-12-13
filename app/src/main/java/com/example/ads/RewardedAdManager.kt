@@ -50,6 +50,7 @@ class RewardedAdManager(
   fun isReady(): Boolean = rewardedAd != null && consentManager.canRequestAds.value
 
   fun preload(adUnitId: String) {
+    if (isRobolectricRuntime()) return
     if (!consentManager.canRequestAds.value || adUnitId.isBlank()) return
     if (_loadState.value is RewardedAdLoadState.Loading || _loadState.value is RewardedAdLoadState.Showing) return
     if (rewardedAd != null) {

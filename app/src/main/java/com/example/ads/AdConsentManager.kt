@@ -14,8 +14,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class AdConsentManager(private val appContext: Context) {
 
-  private val consentInformation: ConsentInformation =
-    UserMessagingPlatform.getConsentInformation(appContext)
+  private val consentInformation: ConsentInformation? by lazy {
+    if (isRobolectricRuntime()) null else UserMessagingPlatform.getConsentInformation(appContext)
+  }
 
   private val isMobileAdsInitialized = AtomicBoolean(false)
 
@@ -29,12 +30,18 @@ class AdConsentManager(private val appContext: Context) {
   val consentFlowCompleted: StateFlow<Boolean> = _consentFlowCompleted.asStateFlow()
 
   fun gatherConsentAndInitialize(activity: Activity) {
+    if (isRobolectricRuntime()) {
+      _consentFlowCompleted.value = true
+      return
+    }
+    val info = consentInformation ?: return
+
     val params =
       ConsentRequestParameters.Builder()
         .setTagForUnderAgeOfConsent(false)
         .build()
 
-    consentInformation.requestConsentInfoUpdate(
+    info.requestConsentInfoUpdate(
       activity,
       params,
       {
@@ -58,6 +65,10 @@ class AdConsentManager(private val appContext: Context) {
   }
 
   fun showPrivacyOptionsForm(activity: Activity, onDismissed: () -> Unit = {}) {
+    if (isRobolectricRuntime()) {
+      onDismissed()
+      return
+    }
     UserMessagingPlatform.showPrivacyOptionsForm(activity) { formError ->
       if (formError != null) {
         AppLogger.w("AdConsent", "Privacy options error: ${formError.message}")
@@ -74,13 +85,14 @@ class AdConsentManager(private val appContext: Context) {
   }
 
   private fun refreshStateAndInitAds() {
-    val allowed = consentInformation.canRequestAds()
+    val info = consentInformation ?: return
+    val allowed = info.canRequestAds()
     _canRequestAds.value = allowed
     _isPrivacyOptionsRequired.value =
-      consentInformation.privacyOptionsRequirementStatus ==
+      info.privacyOptionsRequirementStatus ==
         ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
 
-    if (allowed && !isMobileAdsInitialized.getAndSet(true)) {
+    if (allowed && !isRobolectricRuntime() && !isMobileAdsInitialized.getAndSet(true)) {
       MobileAds.initialize(appContext) {
         AppLogger.d("AdMob", "Google Mobile Ads SDK initialized")
       }

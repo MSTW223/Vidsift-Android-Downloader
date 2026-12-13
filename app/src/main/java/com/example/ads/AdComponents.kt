@@ -50,7 +50,7 @@ fun BannerAdBar(
   shouldShowBanner: Boolean,
   modifier: Modifier = Modifier,
 ) {
-  if (!shouldShowBanner || adUnitId.isBlank()) return
+  if (!shouldShowBanner || adUnitId.isBlank() || isRobolectricRuntime()) return
   var adLoaded by remember(adUnitId, shouldShowBanner) { mutableStateOf(false) }
 
   BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -102,7 +102,7 @@ fun NativeAdCard(
   canRequestAds: Boolean,
   modifier: Modifier = Modifier,
 ) {
-  if (!canRequestAds || adUnitId.isBlank()) return
+  if (!canRequestAds || adUnitId.isBlank() || isRobolectricRuntime()) return
   val context = LocalContext.current
   var loadedAd by remember(adUnitId) { mutableStateOf<NativeAd?>(null) }
 

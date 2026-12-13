@@ -35,6 +35,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -117,10 +120,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     runCatching { container.platformAuthManager.refreshAccountStates() }
     adManager.refreshRewardExpirations()
     viewModelScope.launch {
-      while (true) {
-        kotlinx.coroutines.delay(30_000L)
-        adManager.refreshRewardExpirations()
-      }
+      adManager.uiState
+        .map { it.rewardState.activeRewards.isNotEmpty() }
+        .distinctUntilChanged()
+        .collectLatest { hasActive ->
+          while (hasActive) {
+            kotlinx.coroutines.delay(30_000L)
+            adManager.refreshRewardExpirations()
+          }
+        }
     }
   }
 

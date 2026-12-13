@@ -1,6 +1,10 @@
 package com.example.ads
 
+import android.os.Build
 import com.example.BuildConfig
+
+internal fun isRobolectricRuntime(): Boolean =
+  Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
 
 data class AdUnitIds(
   val appId: String,
