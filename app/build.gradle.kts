@@ -1,4 +1,9 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import org.gradle.api.file.FileCollection
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
   alias(libs.plugins.android.application)
@@ -7,6 +12,26 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+}
+
+class RobolectricSdkArgProvider(
+  @get:InputFiles
+  @get:PathSensitive(PathSensitivity.NONE)
+  val sdkFiles: FileCollection,
+) : CommandLineArgumentProvider {
+  override fun asArguments(): Iterable<String> {
+    val jarFile = sdkFiles.files.firstOrNull { it.name.endsWith(".jar") } ?: return emptyList()
+    return listOf(
+      "-Drobolectric.offline=true",
+      "-Drobolectric.dependency.dir=${jarFile.parentFile.absolutePath}",
+    )
+  }
+}
+
+val robolectricSdk by configurations.creating {
+  isCanBeConsumed = false
+  isCanBeResolved = true
+  isTransitive = false
 }
 
 android {
@@ -92,10 +117,13 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
-        val preCachedRobolectricDir = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
+        val preCachedRobolectricDir =
+          file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
         if (preCachedRobolectricDir.exists()) {
           it.systemProperty("robolectric.offline", "true")
           it.systemProperty("robolectric.dependency.dir", preCachedRobolectricDir.absolutePath)
+        } else {
+          it.jvmArgumentProviders.add(RobolectricSdkArgProvider(robolectricSdk))
         }
       }
     }
@@ -161,6 +189,7 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.okhttp.mockwebserver)
   testImplementation(libs.robolectric)
+  robolectricSdk("org.robolectric:android-all-instrumented:16-robolectric-13921718-i7")
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
