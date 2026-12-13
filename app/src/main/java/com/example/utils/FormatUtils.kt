@@ -2,6 +2,7 @@ package com.example.utils
 
 import android.net.Uri
 import android.webkit.URLUtil
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -46,10 +47,18 @@ object FormatUtils {
   fun isValidHttpUrl(rawUrl: String): Boolean {
     val trimmed = rawUrl.trim()
     if (trimmed.isEmpty()) return false
-    val uri = Uri.parse(trimmed)
-    val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+    if (trimmed.any { it.isISOControl() || it.isWhitespace() }) return false
+    val httpUrl = runCatching { trimmed.toHttpUrlOrNull() }.getOrNull() ?: return false
+    val scheme = httpUrl.scheme.lowercase(Locale.US)
     if (scheme != "http" && scheme != "https") return false
-    return !uri.host.isNullOrBlank()
+    val host = httpUrl.host
+    if (host.isBlank()) return false
+    val validHost = host.equals("localhost", ignoreCase = true) || host.contains('.') || host.contains(':')
+    if (!validHost) return false
+    return runCatching {
+      val uri = Uri.parse(trimmed)
+      !uri.host.isNullOrBlank()
+    }.getOrDefault(false)
   }
 
   fun normalizeBrowserInput(input: String): String {
@@ -88,7 +97,10 @@ object FormatUtils {
   }
 
   fun guessFileNameFromUrl(url: String, contentDisposition: String?, mimeType: String?): String {
-    val guessed = URLUtil.guessFileName(url, contentDisposition, mimeType)
+    val guessed =
+      runCatching { URLUtil.guessFileName(url, contentDisposition, mimeType) }
+        .getOrNull()
+        .orEmpty()
     val ext = guessExtensionFromMime(mimeType) ?: "mp4"
     return sanitizeFileName(guessed.ifBlank { "media_${System.currentTimeMillis()}.$ext" }, ext)
   }

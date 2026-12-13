@@ -11,6 +11,7 @@ import com.example.platforms.PlatformDownloadCapability
 import com.example.platforms.PlatformMetadata
 import com.example.utils.AppLogger
 import com.example.utils.FormatUtils
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -43,29 +44,41 @@ internal object SharedPlatformHttp {
     acceptHeader: String = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     timeoutSeconds: Long = 15L,
   ): PageFetchOutcome {
-    val tunedClient =
-      client.newBuilder()
-        .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
-        .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
-        .build()
-    val reqBuilder =
-      Request.Builder()
-        .url(url)
-        .header("User-Agent", NetworkClient.DESKTOP_USER_AGENT)
-        .header("Accept", acceptHeader)
-    if (!bearerToken.isNullOrBlank()) {
-      reqBuilder.header("Authorization", "Bearer $bearerToken")
+    if (!FormatUtils.isValidHttpUrl(url)) {
+      return PageFetchOutcome(
+        statusCode = 0,
+        statusMessage = "Invalid URL",
+        finalUrl = url,
+        contentType = "",
+        body = "",
+        error = IOException("Invalid HTTP URL"),
+      )
     }
     return try {
+      val tunedClient =
+        client.newBuilder()
+          .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
+          .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
+          .build()
+      val reqBuilder =
+        Request.Builder()
+          .url(url)
+          .header("User-Agent", NetworkClient.DESKTOP_USER_AGENT)
+          .header("Accept", acceptHeader)
+      if (!bearerToken.isNullOrBlank()) {
+        reqBuilder.header("Authorization", "Bearer $bearerToken")
+      }
       tunedClient.newCall(reqBuilder.build()).execute().use { resp ->
         PageFetchOutcome(
           statusCode = resp.code,
           statusMessage = resp.message,
           finalUrl = resp.request.url.toString(),
           contentType = resp.header("Content-Type")?.lowercase(Locale.US).orEmpty(),
-          body = resp.body?.string().orEmpty().take(1_500_000),
+          body = HtmlMediaExtractor.readBoundedText(resp.body, 1_500_000),
         )
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: IOException) {
       PageFetchOutcome(
         statusCode = 0,
@@ -74,6 +87,15 @@ internal object SharedPlatformHttp {
         contentType = "",
         body = "",
         error = e,
+      )
+    } catch (e: Exception) {
+      PageFetchOutcome(
+        statusCode = 0,
+        statusMessage = e.message ?: e.javaClass.simpleName,
+        finalUrl = url,
+        contentType = "",
+        body = "",
+        error = IOException(e.message ?: e.javaClass.simpleName, e),
       )
     }
   }
@@ -84,14 +106,17 @@ internal object SharedPlatformHttp {
     targetUrl: String,
     timeoutSeconds: Long = 5L,
   ): OEmbedInfo {
-    val tuned =
-      client.newBuilder()
-        .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
-        .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
-        .build()
-    val sep = if (oEmbedEndpointBase.contains('?')) '&' else '?'
-    val fullUrl = "$oEmbedEndpointBase${sep}url=${Uri.encode(targetUrl)}&format=json"
-    return runCatching {
+    if (!FormatUtils.isValidHttpUrl(oEmbedEndpointBase)) {
+      return OEmbedInfo()
+    }
+    return try {
+      val tuned =
+        client.newBuilder()
+          .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
+          .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
+          .build()
+      val sep = if (oEmbedEndpointBase.contains('?')) '&' else '?'
+      val fullUrl = "$oEmbedEndpointBase${sep}url=${Uri.encode(targetUrl)}&format=json"
       val req =
         Request.Builder()
           .url(fullUrl)
@@ -103,16 +128,23 @@ internal object SharedPlatformHttp {
         if (!resp.isSuccessful) {
           OEmbedInfo(httpStatus = resp.code)
         } else {
-          val json = JSONObject(resp.body?.string().orEmpty())
-          OEmbedInfo(
-            title = json.optString("title").takeIf { it.isNotBlank() },
-            author = json.optString("author_name").takeIf { it.isNotBlank() },
-            thumbnailUrl = json.optString("thumbnail_url").takeIf { it.isNotBlank() },
-            httpStatus = resp.code,
-          )
+          val raw = HtmlMediaExtractor.readBoundedText(resp.body, 250_000)
+          if (!raw.trimStart().startsWith("{")) {
+            OEmbedInfo(httpStatus = resp.code)
+          } else {
+            val json = JSONObject(raw)
+            OEmbedInfo(
+              title = json.optString("title").takeIf { it.isNotBlank() },
+              author = json.optString("author_name").takeIf { it.isNotBlank() },
+              thumbnailUrl = json.optString("thumbnail_url").takeIf { it.isNotBlank() },
+              httpStatus = resp.code,
+            )
+          }
         }
       }
-    }.getOrElse {
+    } catch (e: CancellationException) {
+      throw e
+    } catch (it: Exception) {
       AppLogger.w("OEmbed", "oEmbed lookup unavailable for $oEmbedEndpointBase: ${it.javaClass.simpleName}")
       OEmbedInfo()
     }
@@ -125,27 +157,31 @@ internal object SharedPlatformHttp {
     idPrefix: String,
     extraMediaUrls: List<String> = emptyList(),
   ): List<MediaFormatOption> {
+    if (html.isBlank()) return emptyList()
     val combinedUrls =
       (HtmlMediaExtractor.extractOgVideoUrls(html, pageUrl) +
         HtmlMediaExtractor.extractJsonLdVideoUrls(html, pageUrl) +
         HtmlMediaExtractor.extractHtmlVideoAudioTags(html, pageUrl) +
         extraMediaUrls)
         .map { HlsDashManifestAdapter.resolveRelativeUrl(pageUrl, HtmlMediaExtractor.unescapeUrl(it)) }
-        .filter { FormatUtils.isValidHttpUrl(it) }
+        .filter { FormatUtils.isValidHttpUrl(it) && !it.equals(pageUrl, ignoreCase = true) }
         .distinct()
         .take(6)
 
-    return combinedUrls.mapIndexed { idx, mediaUrl ->
+    return combinedUrls.mapIndexedNotNull { idx, mediaUrl ->
       val isHls = mediaUrl.contains(".m3u8", ignoreCase = true)
       val isDash = mediaUrl.contains(".mpd", ignoreCase = true)
       val fileName = FormatUtils.guessFileNameFromUrl(mediaUrl, null, null)
       val isAudio = FormatUtils.isAudioFile(null, fileName)
-      val (bytes, _) =
+      val metaProbe =
         if (!isHls && !isDash && idx < 3) {
-          HtmlMediaExtractor.probeDirectMetadata(client, mediaUrl, referer = pageUrl)
+          HtmlMediaExtractor.probeDirectMetadataWithType(client, mediaUrl, referer = pageUrl)
         } else {
-          -1L to false
+          null
         }
+      if (metaProbe != null && metaProbe.contentType.contains("html", ignoreCase = true)) {
+        return@mapIndexedNotNull null
+      }
       MediaFormatOption(
         id = "${idPrefix}_$idx",
         resolutionLabel =
@@ -173,7 +209,7 @@ internal object SharedPlatformHttp {
             isDash -> DownloadType.DASH
             else -> DownloadType.DIRECT
           },
-        estimatedBytes = bytes,
+        estimatedBytes = metaProbe?.contentLength ?: -1L,
         streamUrl = mediaUrl,
         mimeType =
           when {

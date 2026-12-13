@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentPaste
@@ -55,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +70,8 @@ import com.example.data.MediaFormatOption
 import com.example.data.MediaProbeResult
 import com.example.data.ProbeFailureKind
 import com.example.data.SampleMediaCatalog
+import com.example.platforms.PlatformDetector
+import com.example.platforms.PlatformDownloadCapability
 import com.example.ui.ProbeUiState
 import com.example.utils.FormatUtils
 
@@ -86,6 +92,10 @@ fun DownloaderScreen(
   var selectedFormatId by remember { mutableStateOf<String?>(null) }
   var customFilename by remember { mutableStateOf("") }
   val clipboard = LocalClipboardManager.current
+  val context = LocalContext.current
+  val liveDetection = remember(urlInput) {
+    if (urlInput.isBlank()) null else PlatformDetector.normalizeAndDetect(urlInput)
+  }
 
   LaunchedEffect(initialUrl) {
     if (!initialUrl.isNullOrBlank()) {
@@ -174,6 +184,39 @@ fun DownloaderScreen(
         modifier = Modifier.fillMaxWidth().testTag("downloader_url_input"),
         shape = RoundedCornerShape(14.dp),
       )
+      liveDetection?.descriptor?.let { detected ->
+        Spacer(Modifier.height(8.dp))
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerHigh,
+          modifier = Modifier.fillMaxWidth().testTag("downloader_detected_chip"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            PlatformBadge(descriptor = detected, size = 26)
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "${stringResource(R.string.social_detected_prefix)} ${detected.displayName}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text =
+                  if (detected.supportsAuthorizedPublicMediaDownload) {
+                    stringResource(R.string.social_status_public_media)
+                  } else {
+                    stringResource(R.string.social_status_metadata_only)
+                  },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
       Spacer(Modifier.height(10.dp))
       Button(
         onClick = { onProbeUrl(urlInput) },
@@ -226,6 +269,16 @@ fun DownloaderScreen(
       }
       is ProbeUiState.Error -> {
         item {
+          val detectedDesc = probeState.socialPlatformId?.let { PlatformDetector.getDescriptor(it) }
+          val isWarningTone =
+            probeState.capability == PlatformDownloadCapability.MetadataOnly ||
+              probeState.capability == PlatformDownloadCapability.AuthenticationRequired
+          val containerColor =
+            if (isWarningTone) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.errorContainer
+          val contentColor =
+            if (isWarningTone) MaterialTheme.colorScheme.onSecondaryContainer
+            else MaterialTheme.colorScheme.onErrorContainer
           val errorTitleRes =
             when {
               probeState.capability != null -> capabilityLabelRes(probeState.capability)
@@ -249,7 +302,7 @@ fun DownloaderScreen(
                 if (probeState.message.contains("DRM", true)) Icons.Filled.Lock else Icons.Filled.ErrorOutline
             }
           Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
             modifier = Modifier.fillMaxWidth().testTag("downloader_error_card"),
           ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,15 +310,19 @@ fun DownloaderScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                Icon(
-                  imageVector = errorIcon,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.onErrorContainer,
-                )
+                if (detectedDesc != null) {
+                  PlatformBadge(descriptor = detectedDesc, size = 28)
+                } else {
+                  Icon(
+                    imageVector = errorIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                  )
+                }
                 Text(
                   text = stringResource(errorTitleRes),
                   style = MaterialTheme.typography.titleMedium,
-                  color = MaterialTheme.colorScheme.onErrorContainer,
+                  color = contentColor,
                 )
               }
               if (!probeState.title.isNullOrBlank() || !probeState.thumbnailUrl.isNullOrBlank()) {
@@ -286,7 +343,7 @@ fun DownloaderScreen(
                       Text(
                         text = probeState.title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = contentColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                       )
@@ -295,7 +352,7 @@ fun DownloaderScreen(
                       Text(
                         text = probeState.author,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                        color = contentColor.copy(alpha = 0.8f),
                       )
                     }
                   }
@@ -304,16 +361,52 @@ fun DownloaderScreen(
               Text(
                 text = probeState.message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = contentColor,
               )
-              if (probeState.requiresBrowserFallback && FormatUtils.isValidHttpUrl(probeState.resolvedUrl ?: probeState.url)) {
-                OutlinedButton(
-                  onClick = { onOpenInBrowser(probeState.resolvedUrl ?: probeState.url) },
-                  modifier = Modifier.fillMaxWidth().testTag("downloader_open_browser_btn"),
+              val targetOpenUrl = probeState.resolvedUrl ?: probeState.url
+              if (FormatUtils.isValidHttpUrl(targetOpenUrl) &&
+                (probeState.requiresBrowserFallback || probeState.canOpenOriginalPlatform)
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Spacer(Modifier.width(8.dp))
-                  Text(stringResource(R.string.downloader_open_in_browser))
+                  if (probeState.requiresBrowserFallback) {
+                    OutlinedButton(
+                      onClick = { onOpenInBrowser(targetOpenUrl) },
+                      modifier = Modifier.weight(1f).testTag("downloader_open_browser_btn"),
+                    ) {
+                      Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                      Spacer(Modifier.width(6.dp))
+                      Text(
+                        stringResource(R.string.downloader_open_in_browser),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                  }
+                  if (probeState.canOpenOriginalPlatform) {
+                    OutlinedButton(
+                      onClick = {
+                        runCatching {
+                          context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetOpenUrl)))
+                        }
+                      },
+                      modifier = Modifier.weight(1f).testTag("downloader_open_original_btn"),
+                    ) {
+                      Icon(
+                        Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                      Spacer(Modifier.width(6.dp))
+                      Text(
+                        stringResource(R.string.social_open_original),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                  }
                 }
               }
             }

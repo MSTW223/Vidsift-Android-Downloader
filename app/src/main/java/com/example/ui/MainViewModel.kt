@@ -18,11 +18,14 @@ import com.example.data.MediaFormatOption
 import com.example.data.MediaPlatform
 import com.example.data.MediaProbeResult
 import com.example.data.ProbeFailureKind
+import com.example.network.UrlNormalizer
 import com.example.platforms.OAuthCallbackResult
 import com.example.platforms.OAuthLaunchResult
 import com.example.platforms.PlatformAccountState
 import com.example.platforms.PlatformDownloadCapability
 import com.example.platforms.SocialPlatformId
+import com.example.utils.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -102,7 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   init {
     refreshLocalFiles()
-    container.platformAuthManager.refreshAccountStates()
+    runCatching { container.platformAuthManager.refreshAccountStates() }
   }
 
   fun clearSnack() {
@@ -118,26 +121,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     if (trimmed.isEmpty()) return
     viewModelScope.launch {
       _probeState.value = ProbeUiState.Loading(trimmed)
-      val result = container.probeService.probeUrl(trimmed)
-      _probeState.value =
-        if (result.isSupported) {
-          ProbeUiState.Success(result)
-        } else {
+      try {
+        val result = container.probeService.probeUrl(trimmed)
+        _probeState.value =
+          if (result.isSupported && result.formats.isNotEmpty() && !result.isDrmProtected) {
+            ProbeUiState.Success(result)
+          } else {
+            ProbeUiState.Error(
+              url = result.sourceUrl.ifBlank { trimmed },
+              message = result.unsupportedReason ?: "Unsupported media source",
+              failureKind = result.failureKind,
+              title = result.title.takeIf { it.isNotBlank() && it != result.sourceUrl },
+              thumbnailUrl = result.thumbnailUrl,
+              resolvedUrl = result.resolvedUrl,
+              requiresBrowserFallback = result.requiresBrowserFallback,
+              platform = result.platform,
+              socialPlatformId = result.socialPlatformId,
+              capability = result.capability,
+              author = result.author,
+              canOpenOriginalPlatform = result.canOpenOriginalPlatform,
+            )
+          }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        AppLogger.e("MainViewModel", "probeUrl failed for ${UrlNormalizer.redactUrlForLog(trimmed)}", e)
+        _probeState.value =
           ProbeUiState.Error(
-            url = result.sourceUrl.ifBlank { trimmed },
-            message = result.unsupportedReason ?: "Unsupported media source",
-            failureKind = result.failureKind,
-            title = result.title.takeIf { it.isNotBlank() && it != result.sourceUrl },
-            thumbnailUrl = result.thumbnailUrl,
-            resolvedUrl = result.resolvedUrl,
-            requiresBrowserFallback = result.requiresBrowserFallback,
-            platform = result.platform,
-            socialPlatformId = result.socialPlatformId,
-            capability = result.capability,
-            author = result.author,
-            canOpenOriginalPlatform = result.canOpenOriginalPlatform,
+            url = trimmed,
+            message = "Could not inspect link safely: ${e.message ?: e.javaClass.simpleName}",
+            failureKind = ProbeFailureKind.UNAVAILABLE,
+            resolvedUrl = trimmed,
+            requiresBrowserFallback = true,
+            capability = PlatformDownloadCapability.TemporarilyUnavailable,
+            canOpenOriginalPlatform = true,
           )
-        }
+      }
     }
   }
 
@@ -156,13 +175,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun handleOAuthCallback(uri: Uri) {
     viewModelScope.launch {
-      when (val res = container.platformAuthManager.handleOAuthCallback(uri)) {
-        is OAuthCallbackResult.Connected -> {
-          _snackMessage.value = "Connected: ${res.accountLabel}"
+      try {
+        when (val res = container.platformAuthManager.handleOAuthCallback(uri)) {
+          is OAuthCallbackResult.Connected -> {
+            _snackMessage.value = "Connected: ${res.accountLabel}"
+          }
+          is OAuthCallbackResult.Failed -> {
+            _snackMessage.value = res.reason
+          }
         }
-        is OAuthCallbackResult.Failed -> {
-          _snackMessage.value = res.reason
-        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        AppLogger.e("MainViewModel", "OAuth callback failed", e)
+        _snackMessage.value = "Sign-in callback error: ${e.message ?: e.javaClass.simpleName}"
       }
     }
   }
@@ -183,28 +209,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     allowDuplicate: Boolean = false,
     onEnqueued: (Long) -> Unit = {},
   ) {
+    if (!probe.isSupported ||
+      probe.isDrmProtected ||
+      (probe.capability != null && probe.capability != PlatformDownloadCapability.Supported) ||
+      probe.formats.isEmpty()
+    ) {
+      _snackMessage.value = probe.unsupportedReason ?: "This link does not have an authorized downloadable stream"
+      return
+    }
     viewModelScope.launch {
-      _pendingCustomFilename.value = customFilename
-      when (
-        val outcome =
-          container.downloadRepository.enqueueDownload(
-            probe = probe,
-            format = format,
-            customFileName = customFilename,
-            allowDuplicate = allowDuplicate,
-          )
-      ) {
-        is EnqueueOutcome.Enqueued -> {
-          _duplicatePrompt.value = null
-          _snackMessage.value = "Queued: ${format.resolutionLabel}"
-          onEnqueued(outcome.downloadId)
+      try {
+        _pendingCustomFilename.value = customFilename
+        when (
+          val outcome =
+            container.downloadRepository.enqueueDownload(
+              probe = probe,
+              format = format,
+              customFileName = customFilename,
+              allowDuplicate = allowDuplicate,
+            )
+        ) {
+          is EnqueueOutcome.Enqueued -> {
+            _duplicatePrompt.value = null
+            _snackMessage.value = "Queued: ${format.resolutionLabel}"
+            onEnqueued(outcome.downloadId)
+          }
+          is EnqueueOutcome.DuplicateFound -> {
+            _duplicatePrompt.value = probe to format
+          }
+          is EnqueueOutcome.Error -> {
+            _snackMessage.value = outcome.message
+          }
         }
-        is EnqueueOutcome.DuplicateFound -> {
-          _duplicatePrompt.value = probe to format
-        }
-        is EnqueueOutcome.Error -> {
-          _snackMessage.value = outcome.message
-        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        AppLogger.e("MainViewModel", "startDownload failed", e)
+        _snackMessage.value = "Could not start download: ${e.message ?: e.javaClass.simpleName}"
       }
     }
   }
@@ -225,30 +266,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun pauseDownload(id: Long) {
-    viewModelScope.launch { container.downloadRepository.pauseDownload(id) }
+    viewModelScope.launch {
+      runCatching { container.downloadRepository.pauseDownload(id) }
+        .onFailure { AppLogger.w("MainViewModel", "pauseDownload failed: ${it.message}") }
+    }
   }
 
   fun resumeDownload(id: Long) {
-    viewModelScope.launch { container.downloadRepository.resumeDownload(id) }
+    viewModelScope.launch {
+      runCatching { container.downloadRepository.resumeDownload(id) }
+        .onFailure { AppLogger.w("MainViewModel", "resumeDownload failed: ${it.message}") }
+    }
   }
 
   fun retryDownload(id: Long) {
-    viewModelScope.launch { container.downloadRepository.retryDownload(id) }
+    viewModelScope.launch {
+      runCatching { container.downloadRepository.retryDownload(id) }
+        .onFailure { AppLogger.w("MainViewModel", "retryDownload failed: ${it.message}") }
+    }
   }
 
   fun cancelDownload(id: Long) {
-    viewModelScope.launch { container.downloadRepository.cancelDownload(id) }
+    viewModelScope.launch {
+      runCatching { container.downloadRepository.cancelDownload(id) }
+        .onFailure { AppLogger.w("MainViewModel", "cancelDownload failed: ${it.message}") }
+    }
   }
 
   fun deleteDownloadRecord(id: Long, deleteOutputFile: Boolean = false) {
     viewModelScope.launch {
-      container.downloadRepository.deleteDownloadRecord(id, deleteOutputFile)
+      runCatching { container.downloadRepository.deleteDownloadRecord(id, deleteOutputFile) }
+        .onFailure { AppLogger.w("MainViewModel", "deleteDownloadRecord failed: ${it.message}") }
       refreshLocalFiles()
     }
   }
 
   fun clearHistory() {
-    viewModelScope.launch { container.downloadRepository.clearHistory() }
+    viewModelScope.launch {
+      runCatching { container.downloadRepository.clearHistory() }
+    }
   }
 
   fun refreshLocalFiles(
@@ -258,18 +314,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     _fileSortField.value = sortField
     _fileSortAsc.value = ascending
     viewModelScope.launch {
-      _localFiles.value =
+      runCatching {
         storageManager.listMediaFiles(
           safFolderUri = settings.value.safFolderUri,
           sortField = sortField,
           ascending = ascending,
         )
+      }.onSuccess { files ->
+        _localFiles.value = files
+      }.onFailure { err ->
+        if (err is CancellationException) throw err
+        AppLogger.w("MainViewModel", "refreshLocalFiles failed: ${err.message}")
+      }
     }
   }
 
   fun deleteLocalFile(file: LocalMediaFile) {
     viewModelScope.launch {
-      storageManager.deleteMediaFile(file)
+      runCatching { storageManager.deleteMediaFile(file) }
       refreshLocalFiles()
     }
   }
@@ -281,11 +343,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     storageManager.createShareIntent(uriString, mimeType, title)
 
   fun addBookmark(title: String, url: String) {
-    viewModelScope.launch { container.bookmarkRepository.addBookmark(title, url) }
+    viewModelScope.launch { runCatching { container.bookmarkRepository.addBookmark(title, url) } }
   }
 
   fun removeBookmark(id: Long) {
-    viewModelScope.launch { container.bookmarkRepository.removeBookmark(id) }
+    viewModelScope.launch { runCatching { container.bookmarkRepository.removeBookmark(id) } }
   }
 
   fun setThemeMode(mode: AppThemeMode) {

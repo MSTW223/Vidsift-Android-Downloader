@@ -51,56 +51,72 @@ object WebMediaSniffer {
 fun configureBrowserWebView(
   webView: WebView,
   autoDetectMedia: Boolean,
+  isDisposed: () -> Boolean = { false },
   onUrlChanged: (String) -> Unit,
   onTitleChanged: (String) -> Unit,
   onProgressChanged: (Int) -> Unit,
   onNavigationStateChanged: (canGoBack: Boolean, canGoForward: Boolean) -> Unit,
   onMediaDetected: (DetectedWebMedia) -> Unit,
 ) {
-  webView.settings.apply {
-    javaScriptEnabled = true
-    domStorageEnabled = true
-    builtInZoomControls = true
-    displayZoomControls = false
-    useWideViewPort = true
-    loadWithOverviewMode = true
-    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+  runCatching {
+    webView.settings.apply {
+      javaScriptEnabled = true
+      domStorageEnabled = true
+      builtInZoomControls = true
+      displayZoomControls = false
+      useWideViewPort = true
+      loadWithOverviewMode = true
+      mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    }
   }
 
   webView.webChromeClient =
     object : WebChromeClient() {
       override fun onProgressChanged(view: WebView?, newProgress: Int) {
-        onProgressChanged(newProgress)
+        if (isDisposed()) return
+        runCatching { onProgressChanged(newProgress) }
       }
 
       override fun onReceivedTitle(view: WebView?, title: String?) {
-        if (!title.isNullOrBlank()) onTitleChanged(title)
+        if (isDisposed()) return
+        if (!title.isNullOrBlank()) runCatching { onTitleChanged(title) }
       }
     }
 
   webView.webViewClient =
     object : WebViewClient() {
       override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-        if (!url.isNullOrBlank()) onUrlChanged(url)
-        view?.let { onNavigationStateChanged(it.canGoBack(), it.canGoForward()) }
+        if (isDisposed()) return
+        if (!url.isNullOrBlank()) runCatching { onUrlChanged(url) }
+        view?.let { wv ->
+          runCatching { onNavigationStateChanged(wv.canGoBack(), wv.canGoForward()) }
+        }
       }
 
       override fun onPageFinished(view: WebView?, url: String?) {
-        if (!url.isNullOrBlank()) onUrlChanged(url)
+        if (isDisposed()) return
+        if (!url.isNullOrBlank()) runCatching { onUrlChanged(url) }
         runCatching { android.webkit.CookieManager.getInstance().flush() }
         view?.let { wv ->
-          onNavigationStateChanged(wv.canGoBack(), wv.canGoForward())
-          if (autoDetectMedia) {
-            wv.evaluateJavascript(WebMediaSniffer.DOM_INSPECT_JS) { jsonResult ->
-              parseJsMediaArray(jsonResult).forEach { mediaUrl ->
-                val name = FormatUtils.guessFileNameFromUrl(mediaUrl, null, null)
-                onMediaDetected(
-                  DetectedWebMedia(
-                    url = mediaUrl,
-                    label = name,
-                    isAudio = FormatUtils.isAudioFile(null, name),
-                  )
-                )
+          runCatching { onNavigationStateChanged(wv.canGoBack(), wv.canGoForward()) }
+          if (autoDetectMedia && !isDisposed()) {
+            runCatching {
+              wv.evaluateJavascript(WebMediaSniffer.DOM_INSPECT_JS) { jsonResult ->
+                if (isDisposed()) return@evaluateJavascript
+                runCatching {
+                  parseJsMediaArray(jsonResult).forEach { mediaUrl ->
+                    if (FormatUtils.isValidHttpUrl(mediaUrl)) {
+                      val name = FormatUtils.guessFileNameFromUrl(mediaUrl, null, null)
+                      onMediaDetected(
+                        DetectedWebMedia(
+                          url = mediaUrl,
+                          label = name,
+                          isAudio = FormatUtils.isAudioFile(null, name),
+                        )
+                      )
+                    }
+                  }
+                }
               }
             }
           }
@@ -108,20 +124,24 @@ fun configureBrowserWebView(
       }
 
       override fun onLoadResource(view: WebView?, url: String?) {
-        if (autoDetectMedia && !url.isNullOrBlank() && WebMediaSniffer.isDirectMediaUrl(url)) {
-          val name = FormatUtils.guessFileNameFromUrl(url, null, null)
-          onMediaDetected(
-            DetectedWebMedia(
-              url = url,
-              label = name,
-              isAudio = FormatUtils.isAudioFile(null, name),
+        if (isDisposed()) return
+        if (autoDetectMedia && !url.isNullOrBlank() && WebMediaSniffer.isDirectMediaUrl(url) && FormatUtils.isValidHttpUrl(url)) {
+          runCatching {
+            val name = FormatUtils.guessFileNameFromUrl(url, null, null)
+            onMediaDetected(
+              DetectedWebMedia(
+                url = url,
+                label = name,
+                isAudio = FormatUtils.isAudioFile(null, name),
+              )
             )
-          )
+          }
         }
       }
 
       override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-        val target = request?.url?.toString() ?: return false
+        if (isDisposed()) return true
+        val target = runCatching { request?.url?.toString() }.getOrNull() ?: return false
         return !(target.startsWith("http://") || target.startsWith("https://"))
       }
     }

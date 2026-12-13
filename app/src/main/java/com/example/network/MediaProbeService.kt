@@ -6,6 +6,9 @@ import com.example.data.ProbeFailureKind
 import com.example.platforms.PlatformDownloadCapability
 import com.example.platforms.SocialPlatformRegistry
 import com.example.utils.AppLogger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 class MediaProbeService(
@@ -32,8 +35,25 @@ class MediaProbeService(
     )
   }
 
-  suspend fun probeUrl(rawUrl: String): MediaProbeResult {
-    return probeUrlInternal(rawUrl, depth = 0)
+  suspend fun probeUrl(rawUrl: String): MediaProbeResult = withContext(Dispatchers.IO) {
+    try {
+      probeUrlInternal(rawUrl, depth = 0)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      AppLogger.e("Probe", "Unexpected top-level failure for ${UrlNormalizer.redactUrlForLog(rawUrl)}", e)
+      MediaProbeResult(
+        sourceUrl = rawUrl.trim(),
+        title = "Media Link",
+        adapterName = "MediaProbeService",
+        isSupported = false,
+        unsupportedReason = "Could not inspect link: ${e.message ?: e.javaClass.simpleName}",
+        failureKind = ProbeFailureKind.UNAVAILABLE,
+        resolvedUrl = rawUrl.trim(),
+        requiresBrowserFallback = true,
+        capability = PlatformDownloadCapability.TemporarilyUnavailable,
+      )
+    }
   }
 
   private suspend fun probeUrlInternal(rawUrl: String, depth: Int): MediaProbeResult {
@@ -100,6 +120,8 @@ class MediaProbeService(
             }
           }
           socialRegistry.toMediaProbeResult(meta)
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: IOException) {
           AppLogger.e("Probe", "Network error resolving ${socialResolver.descriptor.displayName}", e)
           MediaProbeResult(
@@ -116,11 +138,31 @@ class MediaProbeService(
             capability = PlatformDownloadCapability.TemporarilyUnavailable,
             canOpenOriginalPlatform = true,
           )
+        } catch (e: Exception) {
+          AppLogger.e(
+            "Probe",
+            "Resolver error for ${socialResolver.descriptor.displayName} on ${UrlNormalizer.redactUrlForLog(cleanUrl)}",
+            e,
+          )
+          MediaProbeResult(
+            sourceUrl = cleanUrl,
+            title = socialResolver.descriptor.displayName,
+            adapterName = "${socialResolver.descriptor.displayName} Adapter",
+            isSupported = false,
+            unsupportedReason = "Could not inspect ${socialResolver.descriptor.displayName} link: ${e.message ?: e.javaClass.simpleName}",
+            platform = normalized.platform,
+            failureKind = ProbeFailureKind.UNAVAILABLE,
+            resolvedUrl = cleanUrl,
+            requiresBrowserFallback = true,
+            socialPlatformId = socialResolver.descriptor.id,
+            capability = PlatformDownloadCapability.TemporarilyUnavailable,
+            canOpenOriginalPlatform = true,
+          )
         }
       }
     }
 
-    val adapter = resolvedAdapters.firstOrNull { it.canHandle(cleanUrl) }
+    val adapter = resolvedAdapters.firstOrNull { runCatching { it.canHandle(cleanUrl) }.getOrDefault(false) }
       ?: return MediaProbeResult(
         sourceUrl = cleanUrl,
         title = cleanUrl,
@@ -148,6 +190,8 @@ class MediaProbeService(
       } else {
         result
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: IOException) {
       AppLogger.e("Probe", "Network error probing ${UrlNormalizer.redactUrlForLog(cleanUrl)}", e)
       MediaProbeResult(

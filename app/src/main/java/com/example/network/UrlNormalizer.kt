@@ -35,74 +35,97 @@ object UrlNormalizer {
       "ref_url",
       "__cft__[0]",
       "__tn__",
+      "is_from_webapp",
+      "sender_device",
     )
 
   private val sensitiveLogParams =
     setOf("token", "auth", "authorization", "key", "password", "pass", "sig", "signature", "h", "cookie", "session")
 
   fun extractAndNormalize(rawInput: String): NormalizedUrlResult {
-    val trimmed = rawInput.trim()
-    if (trimmed.isEmpty()) {
-      return NormalizedUrlResult(
+    return runCatching {
+      val trimmed = rawInput.trim()
+      if (trimmed.isEmpty()) {
+        return@runCatching NormalizedUrlResult(
+          rawInput = rawInput,
+          normalizedUrl = null,
+          platform = MediaPlatform.DIRECT,
+          isValid = false,
+          errorMessage = "Please enter or paste a URL.",
+        )
+      }
+
+      var candidate =
+        urlInTextRegex.find(trimmed)?.value
+          ?: bareDomainRegex.find(trimmed)?.groupValues?.getOrNull(1)?.let { "https://$it" }
+          ?: trimmed
+
+      candidate = stripWrappingPunctuation(candidate)
+
+      if (!FormatUtils.isValidHttpUrl(candidate)) {
+        return@runCatching NormalizedUrlResult(
+          rawInput = rawInput,
+          normalizedUrl = null,
+          platform = MediaPlatform.DIRECT,
+          isValid = false,
+          errorMessage = "Invalid URL. Enter a valid http:// or https:// media or post link.",
+        )
+      }
+
+      // Unwrap Facebook external redirect shim (l.facebook.com/l.php?u=...)
+      candidate = unwrapRedirectShim(candidate)
+      // Remove benign tracking query parameters while keeping essential media/video IDs
+      candidate = stripTrackingParams(candidate)
+
+      if (!FormatUtils.isValidHttpUrl(candidate)) {
+        return@runCatching NormalizedUrlResult(
+          rawInput = rawInput,
+          normalizedUrl = null,
+          platform = MediaPlatform.DIRECT,
+          isValid = false,
+          errorMessage = "Invalid URL. Enter a valid http:// or https:// media or post link.",
+        )
+      }
+
+      val parsedUri = Uri.parse(candidate)
+      val host = parsedUri.host?.lowercase(Locale.US).orEmpty()
+      val path = parsedUri.path?.lowercase(Locale.US).orEmpty()
+      val platform = classifyPlatform(host, path, candidate)
+      val isShortLink =
+        host == "fb.watch" ||
+          host == "t.co" ||
+          host == "bit.ly" ||
+          host == "tinyurl.com" ||
+          host == "goo.gl" ||
+          host == "fb.com" ||
+          host == "pin.it" ||
+          host == "redd.it" ||
+          host == "dai.ly" ||
+          host == "vm.tiktok.com" ||
+          host == "vt.tiktok.com" ||
+          host == "l.likee.video" ||
+          host == "s.kwai.app" ||
+          host == "t.snapchat.com" ||
+          host == "instagr.am" ||
+          path.contains("/share/") ||
+          path.contains("/r/")
+
+      NormalizedUrlResult(
+        rawInput = rawInput,
+        normalizedUrl = candidate,
+        platform = platform,
+        isValid = true,
+        isShortLink = isShortLink,
+      )
+    }.getOrElse {
+      NormalizedUrlResult(
         rawInput = rawInput,
         normalizedUrl = null,
         platform = MediaPlatform.DIRECT,
         isValid = false,
-        errorMessage = "Please enter or paste a URL.",
+        errorMessage = "Invalid URL format.",
       )
     }
-
-    var candidate =
-      urlInTextRegex.find(trimmed)?.value
-        ?: bareDomainRegex.find(trimmed)?.groupValues?.getOrNull(1)?.let { "https://$it" }
-        ?: trimmed
-
-    candidate = stripWrappingPunctuation(candidate)
-
-    if (!FormatUtils.isValidHttpUrl(candidate)) {
-      return NormalizedUrlResult(
-        rawInput = rawInput,
-        normalizedUrl = null,
-        platform = MediaPlatform.DIRECT,
-        isValid = false,
-        errorMessage = "Invalid URL. Enter a valid http:// or https:// media or post link.",
-      )
-    }
-
-    // Unwrap Facebook external redirect shim (l.facebook.com/l.php?u=...)
-    candidate = unwrapRedirectShim(candidate)
-    // Remove benign tracking query parameters while keeping essential media/video IDs
-    candidate = stripTrackingParams(candidate)
-
-    val host = Uri.parse(candidate).host?.lowercase(Locale.US).orEmpty()
-    val path = Uri.parse(candidate).path?.lowercase(Locale.US).orEmpty()
-    val platform = classifyPlatform(host, path, candidate)
-    val isShortLink =
-      host == "fb.watch" ||
-        host == "t.co" ||
-        host == "bit.ly" ||
-        host == "tinyurl.com" ||
-        host == "goo.gl" ||
-        host == "fb.com" ||
-        host == "pin.it" ||
-        host == "redd.it" ||
-        host == "dai.ly" ||
-        host == "vm.tiktok.com" ||
-        host == "vt.tiktok.com" ||
-        host == "l.likee.video" ||
-        host == "s.kwai.app" ||
-        host == "t.snapchat.com" ||
-        host == "instagr.am" ||
-        path.contains("/share/") ||
-        path.contains("/r/")
-
-    return NormalizedUrlResult(
-      rawInput = rawInput,
-      normalizedUrl = candidate,
-      platform = platform,
-      isValid = true,
-      isShortLink = isShortLink,
-    )
   }
 
   fun classifyPlatform(host: String, path: String = "", fullUrl: String = ""): MediaPlatform {

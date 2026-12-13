@@ -11,6 +11,7 @@ import com.example.StreamVaultApplication
 import com.example.data.DownloadStatus
 import com.example.downloader.DownloadExecutionResult
 import com.example.utils.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -35,9 +36,10 @@ class DownloadWorker(
     val notificationManager = container.notificationManager
     val storageManager = container.storageManager
     val engine = container.downloadEngine
-    val settings = container.settingsRepository.settings.first()
 
-    val entity = dao.getById(downloadId) ?: return Result.failure()
+    return try {
+      val settings = container.settingsRepository.settings.first()
+      val entity = dao.getById(downloadId) ?: return Result.failure()
     var record = entity.toDomain()
 
     if (record.status == DownloadStatus.PAUSED || record.status == DownloadStatus.CANCELED || record.status == DownloadStatus.COMPLETED) {
@@ -170,8 +172,24 @@ class DownloadWorker(
         }
       }
 
-    container.downloadRepository.promoteQueuedDownloads()
-    return outcome
+      container.downloadRepository.promoteQueuedDownloads()
+      outcome
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      AppLogger.e("DownloadWorker", "Unexpected failure on #$downloadId", e)
+      runCatching {
+        dao.updateStatus(
+          downloadId,
+          DownloadStatus.FAILED.name,
+          e.message ?: "Download worker error",
+          System.currentTimeMillis(),
+        )
+      }
+      runCatching { notificationManager.notifyFailed(downloadId, "Download", e.message ?: "Download failed") }
+      runCatching { container.downloadRepository.promoteQueuedDownloads() }
+      Result.failure()
+    }
   }
 
   private fun createForegroundInfo(

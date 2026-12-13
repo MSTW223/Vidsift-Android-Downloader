@@ -5,13 +5,16 @@ import android.util.Xml
 import com.example.data.DownloadType
 import com.example.data.MediaFormatOption
 import com.example.data.MediaProbeResult
+import com.example.data.ProbeFailureKind
 import com.example.utils.AppLogger
 import com.example.utils.FormatUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
+import java.io.IOException
 import java.io.StringReader
 import java.net.URL
 import java.util.Locale
@@ -23,7 +26,7 @@ class HlsDashManifestAdapter(
   override val name: String = "HLS / DASH Manifest Adapter"
 
   override fun canHandle(url: String): Boolean {
-    val path = Uri.parse(url).path?.lowercase(Locale.US) ?: return false
+    val path = runCatching { Uri.parse(url).path?.lowercase(Locale.US) }.getOrNull() ?: return false
     return path.endsWith(".m3u8") ||
       path.contains(".m3u8?") ||
       path.endsWith(".mpd") ||
@@ -33,52 +36,99 @@ class HlsDashManifestAdapter(
   }
 
   override suspend fun probe(url: String): MediaProbeResult = withContext(Dispatchers.IO) {
-    val request = Request.Builder().url(url).get().build()
-    client.newCall(request).execute().use { response ->
-      if (!response.isSuccessful) {
+    try {
+      if (!FormatUtils.isValidHttpUrl(url)) {
         return@withContext MediaProbeResult(
           sourceUrl = url,
-          title = FormatUtils.guessFileNameFromUrl(url, null, null),
+          title = "Invalid Manifest URL",
           adapterName = name,
           isSupported = false,
-          unsupportedReason = "Server returned HTTP ${response.code} ${response.message}",
+          unsupportedReason = "Invalid HLS/DASH URL.",
+          failureKind = ProbeFailureKind.INVALID_URL,
         )
       }
-      val body = response.body?.string().orEmpty()
-      val contentType = response.header("Content-Type")?.lowercase(Locale.US).orEmpty()
-      val finalUrl = response.request.url.toString()
-
-      return@withContext when {
-        body.trimStart().startsWith("#EXTM3U") ||
-          contentType.contains("mpegurl") ||
-          finalUrl.lowercase(Locale.US).contains(".m3u8") -> {
-          parseHlsPlaylist(finalUrl, body)
-        }
-        body.contains("<MPD") ||
-          contentType.contains("dash+xml") ||
-          finalUrl.lowercase(Locale.US).contains(".mpd") -> {
-          parseDashManifest(finalUrl, body)
-        }
-        else -> {
-          MediaProbeResult(
+      val request = Request.Builder().url(url).get().build()
+      client.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) {
+          return@withContext MediaProbeResult(
             sourceUrl = url,
-            title = FormatUtils.guessFileNameFromUrl(url, null, contentType),
+            title = FormatUtils.guessFileNameFromUrl(url, null, null),
             adapterName = name,
             isSupported = false,
-            unsupportedReason = "Response is not a valid HLS (.m3u8) or DASH (.mpd) manifest.",
+            unsupportedReason = "Server returned HTTP ${response.code} ${response.message}",
+            failureKind = if (response.code == 401 || response.code == 403) ProbeFailureKind.LOGIN_REQUIRED else ProbeFailureKind.UNAVAILABLE,
           )
         }
+        val body =
+          response.body?.charStream()?.use { reader ->
+            val buf = CharArray(8192)
+            val sb = StringBuilder()
+            while (sb.length < 1_500_000) {
+              val read = reader.read(buf, 0, minOf(buf.size, 1_500_000 - sb.length))
+              if (read <= 0) break
+              sb.appendRange(buf, 0, read)
+            }
+            sb.toString()
+          }.orEmpty()
+        val contentType = response.header("Content-Type")?.lowercase(Locale.US).orEmpty()
+        val finalUrl = response.request.url.toString()
+
+        return@withContext when {
+          body.trimStart().startsWith("#EXTM3U") ||
+            contentType.contains("mpegurl") ||
+            finalUrl.lowercase(Locale.US).contains(".m3u8") -> {
+            parseHlsPlaylist(finalUrl, body)
+          }
+          body.contains("<MPD") ||
+            contentType.contains("dash+xml") ||
+            finalUrl.lowercase(Locale.US).contains(".mpd") -> {
+            parseDashManifest(finalUrl, body)
+          }
+          else -> {
+            MediaProbeResult(
+              sourceUrl = url,
+              title = FormatUtils.guessFileNameFromUrl(url, null, contentType),
+              adapterName = name,
+              isSupported = false,
+              unsupportedReason = "Response is not a valid HLS (.m3u8) or DASH (.mpd) manifest.",
+              failureKind = ProbeFailureKind.NO_MEDIA_FOUND,
+            )
+          }
+        }
       }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: IOException) {
+      AppLogger.e("HlsDashAdapter", "Network error probing ${UrlNormalizer.redactUrlForLog(url)}", e)
+      MediaProbeResult(
+        sourceUrl = url,
+        title = FormatUtils.guessFileNameFromUrl(url, null, null),
+        adapterName = name,
+        isSupported = false,
+        unsupportedReason = "Network error fetching manifest: ${e.message ?: e.javaClass.simpleName}",
+        failureKind = ProbeFailureKind.NETWORK_ERROR,
+      )
+    } catch (e: Exception) {
+      AppLogger.e("HlsDashAdapter", "Failed probing manifest ${UrlNormalizer.redactUrlForLog(url)}", e)
+      MediaProbeResult(
+        sourceUrl = url,
+        title = FormatUtils.guessFileNameFromUrl(url, null, null),
+        adapterName = name,
+        isSupported = false,
+        unsupportedReason = "Unable to parse manifest: ${e.message ?: e.javaClass.simpleName}",
+        failureKind = ProbeFailureKind.UNAVAILABLE,
+      )
     }
   }
 
   internal fun parseHlsPlaylist(playlistUrl: String, content: String): MediaProbeResult {
     val lines = content.lines().map { it.trim() }.filter { it.isNotEmpty() }
     val baseTitle =
-      Uri.parse(playlistUrl).lastPathSegment
-        ?.substringBeforeLast('.')
-        ?.ifBlank { "HLS Stream" }
-        ?: "HLS Stream"
+      runCatching {
+        Uri.parse(playlistUrl).lastPathSegment
+          ?.substringBeforeLast('.')
+          ?.ifBlank { "HLS Stream" }
+      }.getOrNull() ?: "HLS Stream"
 
     // Check for DRM encryption keys
     val keyLines = lines.filter { it.startsWith("#EXT-X-KEY") || it.startsWith("#EXT-X-SESSION-KEY") }
@@ -98,6 +148,7 @@ class HlsDashManifestAdapter(
         isSupported = false,
         isDrmProtected = true,
         unsupportedReason = "This HLS stream is encrypted or DRM-protected (#EXT-X-KEY) and cannot be downloaded.",
+        failureKind = ProbeFailureKind.DRM_OR_POLICY,
       )
     }
 
@@ -120,44 +171,46 @@ class HlsDashManifestAdapter(
         val nextUrl = lines.drop(i + 1).firstOrNull { !it.startsWith("#") }
         if (nextUrl != null) {
           val resolvedUrl = resolveRelativeUrl(playlistUrl, nextUrl)
-          val bandwidth = extractAttr(attrs, "BANDWIDTH")?.toLongOrNull() ?: 0L
-          val resolution = extractAttr(attrs, "RESOLUTION")
-          val codecs = extractQuotedOrPlainAttr(attrs, "CODECS")
-          val (width, height) = parseResolution(resolution)
-          val label = mapResolutionLabel(height, width, isAudioOnly = false)
-          val estBytes =
-            if (totalDurationSec > 0 && bandwidth > 0) {
-              ((bandwidth / 8.0) * totalDurationSec).toLong()
-            } else {
-              -1L
-            }
-          val videoCodec =
-            codecs
-              ?.split(",")
-              ?.firstOrNull { !it.startsWith("mp4a", true) && !it.startsWith("opus", true) }
-              ?.trim()
-          val audioAvail =
-            hasAudioRendition ||
-              (codecs?.contains("mp4a", true) == true) ||
-              (codecs?.contains("opus", true) == true) ||
-              codecs == null
-          formats.add(
-            MediaFormatOption(
-              id = "hls_${formats.size}_$height",
-              resolutionLabel = label,
-              heightPx = height,
-              widthPx = width,
-              formatContainer = "TS / HLS",
-              videoCodec = videoCodec,
-              audioAvailable = audioAvail,
-              isAudioOnly = false,
-              downloadType = DownloadType.HLS,
-              estimatedBytes = estBytes,
-              streamUrl = resolvedUrl,
-              mimeType = "video/mp2t",
-              bitrateBps = bandwidth,
+          if (FormatUtils.isValidHttpUrl(resolvedUrl)) {
+            val bandwidth = extractAttr(attrs, "BANDWIDTH")?.toLongOrNull() ?: 0L
+            val resolution = extractAttr(attrs, "RESOLUTION")
+            val codecs = extractQuotedOrPlainAttr(attrs, "CODECS")
+            val (width, height) = parseResolution(resolution)
+            val label = mapResolutionLabel(height, width, isAudioOnly = false)
+            val estBytes =
+              if (totalDurationSec > 0 && bandwidth > 0) {
+                ((bandwidth / 8.0) * totalDurationSec).toLong()
+              } else {
+                -1L
+              }
+            val videoCodec =
+              codecs
+                ?.split(",")
+                ?.firstOrNull { !it.startsWith("mp4a", true) && !it.startsWith("opus", true) }
+                ?.trim()
+            val audioAvail =
+              hasAudioRendition ||
+                (codecs?.contains("mp4a", true) == true) ||
+                (codecs?.contains("opus", true) == true) ||
+                codecs == null
+            formats.add(
+              MediaFormatOption(
+                id = "hls_${formats.size}_$height",
+                resolutionLabel = label,
+                heightPx = height,
+                widthPx = width,
+                formatContainer = "TS / HLS",
+                videoCodec = videoCodec,
+                audioAvailable = audioAvail,
+                isAudioOnly = false,
+                downloadType = DownloadType.HLS,
+                estimatedBytes = estBytes,
+                streamUrl = resolvedUrl,
+                mimeType = "video/mp2t",
+                bitrateBps = bandwidth,
+              )
             )
-          )
+          }
         }
       } else if (line.startsWith("#EXT-X-MEDIA:") && line.contains("TYPE=AUDIO")) {
         val uriAttr = extractQuotedOrPlainAttr(line.removePrefix("#EXT-X-MEDIA:"), "URI")

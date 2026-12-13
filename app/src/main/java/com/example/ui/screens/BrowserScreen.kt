@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -71,6 +72,7 @@ import com.example.browser.DetectedWebMedia
 import com.example.browser.configureBrowserWebView
 import com.example.data.BookmarkRecord
 import com.example.utils.FormatUtils
+import java.util.concurrent.atomic.AtomicBoolean
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,16 +98,25 @@ fun BrowserScreen(
   var showDetectedSheet by remember { mutableStateOf(false) }
   val detectedMedia = remember { mutableStateListOf<DetectedWebMedia>() }
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
+  val isDisposed = remember { AtomicBoolean(false) }
 
   val isBookmarked = bookmarks.any { it.url.equals(currentUrl, ignoreCase = true) }
 
   BackHandler(enabled = canGoBack) {
-    webViewRef?.goBack()
+    runCatching { webViewRef?.goBack() }
   }
 
   DisposableEffect(Unit) {
+    isDisposed.set(false)
     onDispose {
-      webViewRef?.destroy()
+      isDisposed.set(true)
+      runCatching {
+        webViewRef?.apply {
+          stopLoading()
+          webViewClient = WebViewClient()
+          destroy()
+        }
+      }
       webViewRef = null
     }
   }
@@ -115,7 +126,7 @@ fun BrowserScreen(
     currentUrl = normalized
     addressInput = normalized
     detectedMedia.clear()
-    webViewRef?.loadUrl(normalized)
+    runCatching { webViewRef?.loadUrl(normalized) }
   }
 
   Column(modifier = Modifier.fillMaxSize()) {
@@ -160,21 +171,21 @@ fun BrowserScreen(
         ) {
           Row {
             IconButton(
-              onClick = { webViewRef?.goBack() },
+              onClick = { runCatching { webViewRef?.goBack() } },
               enabled = canGoBack,
               modifier = Modifier.testTag("browser_back_btn"),
             ) {
               Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.browser_back))
             }
             IconButton(
-              onClick = { webViewRef?.goForward() },
+              onClick = { runCatching { webViewRef?.goForward() } },
               enabled = canGoForward,
               modifier = Modifier.testTag("browser_forward_btn"),
             ) {
               Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.browser_forward))
             }
             IconButton(
-              onClick = { webViewRef?.reload() },
+              onClick = { runCatching { webViewRef?.reload() } },
               modifier = Modifier.testTag("browser_refresh_btn"),
             ) {
               Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.browser_refresh))
@@ -199,12 +210,14 @@ fun BrowserScreen(
             }
             IconButton(
               onClick = {
-                val share =
-                  Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, currentUrl)
-                  }
-                context.startActivity(Intent.createChooser(share, currentUrl))
+                runCatching {
+                  val share =
+                    Intent(Intent.ACTION_SEND).apply {
+                      type = "text/plain"
+                      putExtra(Intent.EXTRA_TEXT, currentUrl)
+                    }
+                  context.startActivity(Intent.createChooser(share, currentUrl))
+                }
               },
               modifier = Modifier.testTag("browser_share_btn"),
             ) {
@@ -230,23 +243,32 @@ fun BrowserScreen(
             configureBrowserWebView(
               webView = this,
               autoDetectMedia = autoDetectMedia,
+              isDisposed = { isDisposed.get() },
               onUrlChanged = { url ->
-                currentUrl = url
-                addressInput = url
+                if (!isDisposed.get()) {
+                  currentUrl = url
+                  addressInput = url
+                }
               },
-              onTitleChanged = { title -> pageTitle = title },
-              onProgressChanged = { pct -> loadProgress = pct },
+              onTitleChanged = { title ->
+                if (!isDisposed.get()) pageTitle = title
+              },
+              onProgressChanged = { pct ->
+                if (!isDisposed.get()) loadProgress = pct
+              },
               onNavigationStateChanged = { back, fwd ->
-                canGoBack = back
-                canGoForward = fwd
+                if (!isDisposed.get()) {
+                  canGoBack = back
+                  canGoForward = fwd
+                }
               },
               onMediaDetected = { media ->
-                if (detectedMedia.none { it.url == media.url }) {
+                if (!isDisposed.get() && detectedMedia.none { it.url == media.url }) {
                   detectedMedia.add(media)
                 }
               },
             )
-            loadUrl(currentUrl)
+            runCatching { loadUrl(currentUrl) }
             webViewRef = this
           }
         },
