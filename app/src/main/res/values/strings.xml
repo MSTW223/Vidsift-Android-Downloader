@@ -205,18 +205,27 @@
 
     <!-- Connected Accounts -->
     <string name="accounts_title">Connected Accounts</string>
-    <string name="accounts_subtitle">Manage official OAuth 2.0 PKCE tokens and authorized browser sessions. StreamVault never asks for passwords or reads other apps\u2019 cookies.</string>
+    <string name="accounts_subtitle">Official OAuth 2.0 / PKCE linking with verified profile tokens. StreamVault never asks for passwords, never uses ID-as-login, and never embeds client secrets.</string>
     <string name="accounts_security_badge">AES-256-GCM Keystore Encrypted Vault</string>
     <string name="accounts_connected">Connected</string>
     <string name="accounts_not_connected">Not Connected</string>
-    <string name="accounts_expired">Session Expired</string>
-    <string name="accounts_connect_oauth">Connect Official OAuth</string>
-    <string name="accounts_open_browser_login">Sign In via Browser</string>
+    <string name="accounts_connecting">Connecting…</string>
+    <string name="accounts_disconnecting">Disconnecting…</string>
+    <string name="accounts_reconnect_required">Reconnect Required</string>
+    <string name="accounts_error_state">Auth Error</string>
+    <string name="accounts_unsupported_state">Unsupported</string>
+    <string name="accounts_connect_oauth">Connect</string>
+    <string name="accounts_reconnect_btn">Reconnect</string>
+    <string name="accounts_retry_btn">Retry</string>
     <string name="accounts_disconnect">Disconnect</string>
-    <string name="accounts_configure_client_id">OAuth Client ID</string>
-    <string name="accounts_client_id_hint">Optional official Developer Client ID</string>
-    <string name="accounts_save_client_id">Save ID</string>
-    <string name="accounts_no_auth_needed">No Sign-In Needed</string>
+    <string name="accounts_no_auth_needed">No Public OAuth</string>
+    <string name="accounts_backend_proxy_type">OAuth 2.0 + Backend Proxy</string>
+    <string name="accounts_last_auth">Authenticated: %1$s</string>
+    <string name="accounts_expires_at">Expires: %1$s</string>
+    <string name="accounts_account_id">ID: %1$s</string>
+    <string name="accounts_revoked_remote">Disconnected locally and permissions revoked on platform.</string>
+    <string name="accounts_revoked_local_only">Cleared local session and cookies. Manage platform permissions on the provider site if needed.</string>
+    <string name="accounts_revoked_remote_failed">Cleared local session, but remote platform revocation failed.</string>
 
     <!-- AdMob & Optional Rewarded Boosts -->
     <string name="rewards_section_title">Optional Boosts</string>

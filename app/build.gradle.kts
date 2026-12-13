@@ -22,6 +22,27 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+
+    val oauthPublicKeys =
+      listOf(
+        "OAUTH_TOKEN_PROXY_URL",
+        "FACEBOOK_OAUTH_CLIENT_ID",
+        "INSTAGRAM_OAUTH_CLIENT_ID",
+        "YOUTUBE_OAUTH_CLIENT_ID",
+        "X_OAUTH_CLIENT_ID",
+        "REDDIT_OAUTH_CLIENT_ID",
+        "SNAPCHAT_OAUTH_CLIENT_ID",
+        "TIKTOK_OAUTH_CLIENT_KEY",
+        "TWITCH_OAUTH_CLIENT_ID",
+        "PINTEREST_OAUTH_CLIENT_ID",
+        "THREADS_OAUTH_CLIENT_ID",
+        "VIMEO_OAUTH_CLIENT_ID",
+        "DAILYMOTION_OAUTH_CLIENT_ID",
+      )
+    oauthPublicKeys.forEach { key ->
+      val value = (System.getenv(key) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+      buildConfigField("String", key, "\"$value\"")
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

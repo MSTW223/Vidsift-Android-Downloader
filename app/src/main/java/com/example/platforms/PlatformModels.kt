@@ -32,7 +32,30 @@ enum class PlatformDownloadCapability {
 enum class PlatformAuthType {
   NONE,
   OAUTH2_PKCE,
-  OFFICIAL_BROWSER_SESSION,
+  CONFIDENTIAL_BACKEND_OAUTH,
+}
+
+enum class AuthSupportLevel {
+  NATIVE_OAUTH2_PKCE,
+  CONFIDENTIAL_BACKEND_REQUIRED,
+  NO_PUBLIC_OAUTH,
+}
+
+enum class ConnectionStatus {
+  DISCONNECTED,
+  CONNECTING,
+  CONNECTED,
+  RECONNECT_REQUIRED,
+  DISCONNECTING,
+  ERROR,
+  UNSUPPORTED,
+}
+
+enum class RevocationOutcome {
+  NONE,
+  LOCAL_AND_PLATFORM_REVOKED,
+  LOCAL_CLEARED_PLATFORM_UNSUPPORTED,
+  LOCAL_CLEARED_PLATFORM_REVOCATION_FAILED,
 }
 
 data class PlatformDescriptor(
@@ -76,15 +99,43 @@ data class PlatformMetadata(
 
 data class PlatformAccountState(
   val platform: SocialPlatformId,
-  val isConnected: Boolean = false,
-  val accountLabel: String? = null,
-  val expiresAtMs: Long = 0L,
+  val providerName: String = platform.name,
+  val authSupportLevel: AuthSupportLevel = AuthSupportLevel.NO_PUBLIC_OAUTH,
+  val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+  val accountId: String? = null,
+  val displayName: String? = null,
+  val accountHandle: String? = null,
+  val avatarUrl: String? = null,
+  val tokenExpiresAtMs: Long = 0L,
+  val lastAuthenticatedAtMs: Long = 0L,
   val hasRefreshToken: Boolean = false,
-  val customClientId: String = "",
+  val revocationOutcome: RevocationOutcome = RevocationOutcome.NONE,
+  val statusMessage: String? = null,
   val lastAuthError: String? = null,
 ) {
+  val isConnected: Boolean
+    get() = connectionStatus == ConnectionStatus.CONNECTED
+
   val isExpired: Boolean
-    get() = isConnected && expiresAtMs > 0L && System.currentTimeMillis() >= expiresAtMs
+    get() =
+      connectionStatus == ConnectionStatus.RECONNECT_REQUIRED ||
+        (connectionStatus == ConnectionStatus.CONNECTED &&
+          tokenExpiresAtMs > 0L &&
+          System.currentTimeMillis() >= tokenExpiresAtMs)
+
+  val isInProgress: Boolean
+    get() = connectionStatus == ConnectionStatus.CONNECTING || connectionStatus == ConnectionStatus.DISCONNECTING
+
+  val accountLabel: String?
+    get() =
+      when {
+        !displayName.isNullOrBlank() && !accountHandle.isNullOrBlank() && displayName != accountHandle ->
+          "$displayName ($accountHandle)"
+        !displayName.isNullOrBlank() -> displayName
+        !accountHandle.isNullOrBlank() -> accountHandle
+        !accountId.isNullOrBlank() -> accountId
+        else -> null
+      }
 }
 
 interface PlatformResolver {

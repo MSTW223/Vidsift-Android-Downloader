@@ -205,18 +205,27 @@
 
     <!-- Connected Accounts -->
     <string name="accounts_title">الحسابات المرتبطة بالمنصات</string>
-    <string name="accounts_subtitle">إدارة رموز OAuth 2.0 الرسمية وجلسات المتصفح المصرح بها. لا يطلب StreamVault كلمات المرور ولا يقرأ بيانات تطبيقات أخرى.</string>
+    <string name="accounts_subtitle">ربط رسمي عبر OAuth 2.0 وPKCE مع التحقق من الملف الشخصي. لا يطلب StreamVault كلمات مرور ولا يستبدل تسجيل الدخول بإدخال معرّفات.</string>
     <string name="accounts_security_badge">مشفّر عبر Android Keystore AES-256-GCM</string>
     <string name="accounts_connected">متصل</string>
     <string name="accounts_not_connected">غير متصل</string>
-    <string name="accounts_expired">انتهت الجلسة</string>
-    <string name="accounts_connect_oauth">تسجيل دخول رسمي (OAuth)</string>
-    <string name="accounts_open_browser_login">تسجيل الدخول عبر المتصفح</string>
+    <string name="accounts_connecting">جارٍ الربط…</string>
+    <string name="accounts_disconnecting">جارٍ إلغاء الربط…</string>
+    <string name="accounts_reconnect_required">يلزم إعادة الربط</string>
+    <string name="accounts_error_state">خطأ مصادقة</string>
+    <string name="accounts_unsupported_state">غير مدعوم</string>
+    <string name="accounts_connect_oauth">ربط الحساب</string>
+    <string name="accounts_reconnect_btn">إعادة الربط</string>
+    <string name="accounts_retry_btn">إعادة المحاولة</string>
     <string name="accounts_disconnect">إلغاء الربط</string>
-    <string name="accounts_configure_client_id">معرّف تطبيق OAuth (Client ID)</string>
-    <string name="accounts_client_id_hint">أدخل Client ID الرسمي الخاص بك (اختياري)</string>
-    <string name="accounts_save_client_id">حفظ</string>
-    <string name="accounts_no_auth_needed">لا يتطلب تسجيل دخول</string>
+    <string name="accounts_no_auth_needed">لا يتوفر OAuth عام</string>
+    <string name="accounts_backend_proxy_type">OAuth 2.0 + خادم وسيط</string>
+    <string name="accounts_last_auth">آخر توثيق: %1$s</string>
+    <string name="accounts_expires_at">ينتهي في: %1$s</string>
+    <string name="accounts_account_id">المعرّف: %1$s</string>
+    <string name="accounts_revoked_remote">تم فصل الحساب محلياً وإلغاء الأذونات من المنصة.</string>
+    <string name="accounts_revoked_local_only">تم مسح الجلسة وملفات الارتباط محلياً. يمكنك مراجعة الأذونات من إعدادات المنصة.</string>
+    <string name="accounts_revoked_remote_failed">تم مسح الجلسة محلياً، لكن تعذر إلغاء الإذن عن بُعد على المنصة.</string>
 
     <!-- AdMob & Optional Rewarded Boosts -->
     <string name="rewards_section_title">مزايا إضافية اختيارية</string>

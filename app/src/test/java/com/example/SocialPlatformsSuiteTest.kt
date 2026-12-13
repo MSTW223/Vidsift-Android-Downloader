@@ -157,73 +157,89 @@ class SocialPlatformsSuiteTest {
                     .setBody("""{"access_token":"secret_access_tok_2","refresh_token":"secret_refresh_tok_2","expires_in":3600,"token_type":"Bearer"}""")
                 }
               }
+              "/api/v1/me" ->
+                MockResponse()
+                  .setResponseCode(200)
+                  .setBody("""{"id":"rd_42","name":"streamvault_user","icon_img":"https://example.com/avatar.png"}""")
+              "/api/v1/revoke" ->
+                MockResponse().setResponseCode(200).setBody("{}")
               else -> MockResponse().setResponseCode(404)
             }
           }
         }
 
-      // Missing client ID asks safely without hardcoded secrets
+      // Unconfigured client ID reports Unsupported honestly without fake ID input
       val missingClient = authManager.startOfficialLogin(SocialPlatformId.REDDIT)
-      assertTrue(missingClient is OAuthLaunchResult.ClientIdRequired)
+      assertTrue(missingClient is OAuthLaunchResult.Unsupported)
 
-      // Save user client ID and initiate PKCE authorize URL
-      authManager.setCustomClientId(SocialPlatformId.REDDIT, "my_reddit_client_id")
-      val descriptor =
-        PlatformDescriptor(
-          id = SocialPlatformId.REDDIT,
-          displayName = "Reddit",
-          shortBadge = "RD",
-          accentColorHex = 0xFFFF4500,
-          supportedDomains = listOf("reddit.com"),
-          officialBaseUrl = "https://www.reddit.com",
-          authType = PlatformAuthType.OAUTH2_PKCE,
-          oauthAuthorizeUrl = server.url("/oauth/authorize").toString(),
-          oauthTokenUrl = server.url("/oauth/token").toString(),
-          oauthScopes = "read",
-          supportsAuthorizedPublicMediaDownload = true,
-          policySummaryEn = "",
-          policySummaryAr = "",
+      val configuredRegistry =
+        com.example.platforms.auth.PlatformAuthRegistry(
+          com.example.platforms.auth.PlatformAuthRegistry.defaultProviders().map { provider ->
+            if (provider.platformId == SocialPlatformId.REDDIT) {
+              com.example.platforms.auth.RedditAuthProvider(
+                authorizeBaseUrl = server.url("/oauth/authorize").toString(),
+                tokenEndpointUrl = server.url("/oauth/token").toString(),
+                profileEndpointUrl = server.url("/api/v1/me").toString(),
+                revokeEndpointUrl = server.url("/api/v1/revoke").toString(),
+              )
+            } else {
+              provider
+            }
+          }
         )
-      val authUrl = authManager.buildAuthorizationUrl(descriptor, "my_reddit_client_id")
-      val authUri = Uri.parse(authUrl)
-      assertEquals("S256", authUri.getQueryParameter("code_challenge_method"))
+      val configuredManager =
+        PlatformAuthenticationManager(
+          appContext = context,
+          vault = vault,
+          client = client,
+          cookieJar = cookieJar,
+          appConfig =
+            com.example.platforms.auth.OAuthAppConfig(
+              clientIds = mapOf(SocialPlatformId.REDDIT to "my_reddit_client_id"),
+            ),
+          authRegistry = configuredRegistry,
+        )
+
+      val launched = configuredManager.startOfficialLogin(SocialPlatformId.REDDIT)
+      assertTrue(launched is OAuthLaunchResult.LaunchCustomTab)
+      val authUri = Uri.parse((launched as OAuthLaunchResult.LaunchCustomTab).authorizeUrl)
       assertEquals(PlatformAuthenticationManager.OAUTH_REDIRECT_URI, authUri.getQueryParameter("redirect_uri"))
       val state = authUri.getQueryParameter("state")!!
 
-      // Manually exchange via descriptor's mock endpoint using Reddit callback -> let's test direct token vault + refresh!
+      // Test OAuth callback declined error handling
+      val declined =
+        configuredManager.handleOAuthCallback(
+          Uri.parse("${PlatformAuthenticationManager.OAUTH_REDIRECT_URI}?error=access_denied&state=$state"),
+        )
+      assertTrue(declined is OAuthCallbackResult.Failed)
+
+      // Store verified credentials & ensure disk encryption hides raw tokens
       vault.saveCredentials(
         com.example.platforms.StoredOAuthCredentials(
           platform = SocialPlatformId.REDDIT,
           accessToken = "super_secret_token_999",
           refreshToken = "super_secret_refresh_888",
           expiresAtMs = System.currentTimeMillis() + 3_600_000L,
-          accountLabel = "u/streamvault_user",
-          customClientId = "my_reddit_client_id",
+          accountId = "rd_42",
+          displayName = "streamvault_user",
+          accountHandle = "u/streamvault_user",
         )
       )
-      authManager.refreshAccountStates()
+      configuredManager.refreshAccountStates()
 
-      // Ensure raw SharedPreferences string does NOT contain plaintext secret token!
       val rawPrefs = context.getSharedPreferences("streamvault_secure_tokens", Context.MODE_PRIVATE)
       val storedCipher = rawPrefs.getString("creds_reddit", "").orEmpty()
       assertTrue(storedCipher.contains(":"))
       assertFalse(storedCipher.contains("super_secret_token_999"))
       assertFalse(storedCipher.contains("super_secret_refresh_888"))
-      assertEquals("super_secret_token_999", authManager.getValidAccessToken(SocialPlatformId.REDDIT))
-      assertTrue(authManager.getAccountState(SocialPlatformId.REDDIT).isConnected)
+      assertEquals("super_secret_token_999", configuredManager.getValidAccessToken(SocialPlatformId.REDDIT))
+      assertTrue(configuredManager.getAccountState(SocialPlatformId.REDDIT).isConnected)
 
-      // Test OAuth callback declined error handling
-      val declined =
-        authManager.handleOAuthCallback(
-          Uri.parse("${PlatformAuthenticationManager.OAUTH_REDIRECT_URI}?error=access_denied&state=$state"),
-        )
-      assertTrue(declined is OAuthCallbackResult.Failed)
-
-      // Disconnect clears token while preserving Client ID
-      authManager.disconnect(SocialPlatformId.REDDIT)
-      assertFalse(authManager.getAccountState(SocialPlatformId.REDDIT).isConnected)
-      assertNull(authManager.getValidAccessToken(SocialPlatformId.REDDIT))
-      assertEquals("my_reddit_client_id", authManager.getAccountState(SocialPlatformId.REDDIT).customClientId)
+      // Disconnect revokes remotely and clears local vault
+      val disconnectResult = configuredManager.disconnect(SocialPlatformId.REDDIT)
+      assertEquals(com.example.platforms.RevocationOutcome.LOCAL_AND_PLATFORM_REVOKED, disconnectResult.revocationOutcome)
+      assertFalse(configuredManager.getAccountState(SocialPlatformId.REDDIT).isConnected)
+      assertNull(configuredManager.getValidAccessToken(SocialPlatformId.REDDIT))
     }
 
   @Test

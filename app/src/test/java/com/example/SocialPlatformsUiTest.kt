@@ -61,7 +61,12 @@ class SocialPlatformsUiTest {
             duplicatePrompt = null,
             platformAccounts =
               mapOf(
-                SocialPlatformId.VIMEO to PlatformAccountState(SocialPlatformId.VIMEO, isConnected = true, accountLabel = "Vimeo OAuth"),
+                SocialPlatformId.VIMEO to
+                  PlatformAccountState(
+                    platform = SocialPlatformId.VIMEO,
+                    connectionStatus = com.example.platforms.ConnectionStatus.CONNECTED,
+                    displayName = "Vimeo OAuth",
+                  ),
               ),
             downloads = emptyList(),
             onProbeUrl = {},
@@ -89,36 +94,52 @@ class SocialPlatformsUiTest {
   }
 
   @Test
-  fun `ConnectedAccountsScreen renders platform auth states and saves custom client ID`() {
-    var savedId = ""
+  fun `ConnectedAccountsScreen renders real platform auth states and dispatches connect and disconnect`() {
+    var disconnectedPlatform: SocialPlatformId? = null
+    var connectedPlatform: SocialPlatformId? = null
     composeRule.setContent {
       StreamVaultTheme {
         ConnectedAccountsScreen(
           platformAccounts =
             mapOf(
-              SocialPlatformId.VIMEO to PlatformAccountState(SocialPlatformId.VIMEO, isConnected = true, accountLabel = "Vimeo User"),
-              SocialPlatformId.REDDIT to PlatformAccountState(SocialPlatformId.REDDIT, isConnected = false),
+              SocialPlatformId.FACEBOOK to
+                PlatformAccountState(
+                  platform = SocialPlatformId.FACEBOOK,
+                  providerName = "Facebook Login",
+                  authSupportLevel = com.example.platforms.AuthSupportLevel.NATIVE_OAUTH2_PKCE,
+                  connectionStatus = com.example.platforms.ConnectionStatus.CONNECTED,
+                  accountId = "fb_1001",
+                  displayName = "Alex Rivera",
+                ),
+              SocialPlatformId.REDDIT to
+                PlatformAccountState(
+                  platform = SocialPlatformId.REDDIT,
+                  providerName = "Reddit Installed OAuth",
+                  authSupportLevel = com.example.platforms.AuthSupportLevel.NATIVE_OAUTH2_PKCE,
+                  connectionStatus = com.example.platforms.ConnectionStatus.DISCONNECTED,
+                ),
             ),
-          onStartLogin = { com.example.platforms.OAuthLaunchResult.Unsupported("test") },
-          onSaveClientId = { _, id -> savedId = id },
-          onDisconnect = {},
-          onOpenInBrowser = {},
+          onStartLogin = { platform ->
+            connectedPlatform = platform
+            com.example.platforms.OAuthLaunchResult.Unsupported("test")
+          },
+          onDisconnect = { platform -> disconnectedPlatform = platform },
           onShowMessage = {},
         )
       }
     }
 
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("accounts_lazy_list").performScrollToNode(hasTestTag("account_card_vimeo"))
-    composeRule.onNodeWithTag("account_card_vimeo").assertIsDisplayed()
-    composeRule.onNodeWithTag("account_disconnect_vimeo").assertIsDisplayed()
-    composeRule.onNodeWithTag("accounts_lazy_list").performScrollToNode(hasTestTag("account_clientid_reddit"))
-    composeRule.onNodeWithTag("account_clientid_reddit").performClick()
+    composeRule.onNodeWithTag("accounts_lazy_list").performScrollToNode(hasTestTag("account_card_facebook"))
+    composeRule.onNodeWithTag("account_profile_facebook").assertIsDisplayed()
+    composeRule.onNodeWithTag("account_disconnect_facebook").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("accounts_client_id_input").performTextInput("reddit_app_123")
-    composeRule.onNodeWithTag("accounts_save_client_id_btn").performClick()
+    assertEquals(SocialPlatformId.FACEBOOK, disconnectedPlatform)
+
+    composeRule.onNodeWithTag("accounts_lazy_list").performScrollToNode(hasTestTag("account_connect_reddit"))
+    composeRule.onNodeWithTag("account_connect_reddit").performClick()
     composeRule.waitForIdle()
-    assertEquals("reddit_app_123", savedId)
+    assertEquals(SocialPlatformId.REDDIT, connectedPlatform)
   }
 }
 

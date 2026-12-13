@@ -22,9 +22,30 @@ data class StoredOAuthCredentials(
   val refreshToken: String = "",
   val tokenType: String = "Bearer",
   val expiresAtMs: Long = 0L,
-  val accountLabel: String = "",
-  val customClientId: String = "",
+  val lastAuthenticatedAtMs: Long = 0L,
+  val accountId: String = "",
+  val displayName: String = "",
+  val accountHandle: String = "",
+  val avatarUrl: String = "",
+  val scope: String = "",
+  val reconnectRequired: Boolean = false,
+  val lastErrorMessage: String = "",
 )
+
+data class PendingOAuthTransaction(
+  val platform: SocialPlatformId,
+  val state: String,
+  val codeVerifier: String,
+  val redirectUri: String,
+  val createdAtMs: Long = System.currentTimeMillis(),
+) {
+  fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean =
+    nowMs - createdAtMs > TRANSACTION_TTL_MS
+
+  companion object {
+    const val TRANSACTION_TTL_MS = 10 * 60 * 1000L
+  }
+}
 
 class EncryptedTokenVault(private val appContext: Context) {
 
@@ -42,8 +63,14 @@ class EncryptedTokenVault(private val appContext: Context) {
         put("refreshToken", creds.refreshToken)
         put("tokenType", creds.tokenType)
         put("expiresAtMs", creds.expiresAtMs)
-        put("accountLabel", creds.accountLabel)
-        put("customClientId", creds.customClientId)
+        put("lastAuthenticatedAtMs", creds.lastAuthenticatedAtMs)
+        put("accountId", creds.accountId)
+        put("displayName", creds.displayName)
+        put("accountHandle", creds.accountHandle)
+        put("avatarUrl", creds.avatarUrl)
+        put("scope", creds.scope)
+        put("reconnectRequired", creds.reconnectRequired)
+        put("lastErrorMessage", creds.lastErrorMessage)
       }
     val encrypted = encryptString(json.toString())
     prefs.edit().putString(keyFor(creds.platform), encrypted).apply()
@@ -61,30 +88,87 @@ class EncryptedTokenVault(private val appContext: Context) {
         refreshToken = json.optString("refreshToken"),
         tokenType = json.optString("tokenType", "Bearer"),
         expiresAtMs = json.optLong("expiresAtMs", 0L),
-        accountLabel = json.optString("accountLabel"),
-        customClientId = json.optString("customClientId"),
+        lastAuthenticatedAtMs = json.optLong("lastAuthenticatedAtMs", 0L),
+        accountId = json.optString("accountId"),
+        displayName = json.optString("displayName").ifBlank { json.optString("accountLabel") },
+        accountHandle = json.optString("accountHandle"),
+        avatarUrl = json.optString("avatarUrl"),
+        scope = json.optString("scope"),
+        reconnectRequired = json.optBoolean("reconnectRequired", false),
+        lastErrorMessage = json.optString("lastErrorMessage"),
       )
     }.getOrNull()
   }
 
   @Synchronized
-  fun clearTokenKeepClientId(platform: SocialPlatformId) {
-    val existing = loadCredentials(platform) ?: return
-    if (existing.customClientId.isBlank()) {
-      prefs.edit().remove(keyFor(platform)).apply()
-    } else {
-      saveCredentials(
-        StoredOAuthCredentials(
-          platform = platform,
-          customClientId = existing.customClientId,
-        )
+  fun deleteAllForPlatform(platform: SocialPlatformId) {
+    prefs.edit().remove(keyFor(platform)).apply()
+  }
+
+  @Synchronized
+  fun savePendingTransaction(tx: PendingOAuthTransaction) {
+    val json =
+      JSONObject().apply {
+        put("platform", tx.platform.name)
+        put("state", tx.state)
+        put("codeVerifier", tx.codeVerifier)
+        put("redirectUri", tx.redirectUri)
+        put("createdAtMs", tx.createdAtMs)
+      }
+    val encrypted = encryptString(json.toString())
+    prefs.edit().putString(pendingKeyFor(tx.state), encrypted).apply()
+  }
+
+  @Synchronized
+  fun consumePendingTransaction(state: String): PendingOAuthTransaction? {
+    if (state.isBlank()) return null
+    val key = pendingKeyFor(state)
+    val raw = prefs.getString(key, null) ?: return null
+    // Single-use enforcement: remove immediately regardless of parse outcome
+    prefs.edit().remove(key).apply()
+    val decrypted = decryptString(raw) ?: return null
+    return runCatching {
+      val json = JSONObject(decrypted)
+      val platform = SocialPlatformId.valueOf(json.getString("platform"))
+      PendingOAuthTransaction(
+        platform = platform,
+        state = json.getString("state"),
+        codeVerifier = json.getString("codeVerifier"),
+        redirectUri = json.getString("redirectUri"),
+        createdAtMs = json.optLong("createdAtMs", 0L),
       )
+    }.getOrNull()
+  }
+
+  @Synchronized
+  fun listPendingTransactions(): List<PendingOAuthTransaction> {
+    return prefs.all.entries.mapNotNull { (k, v) ->
+      if (!k.startsWith(PENDING_PREFIX) || v !is String) return@mapNotNull null
+      val decrypted = decryptString(v) ?: return@mapNotNull null
+      runCatching {
+        val json = JSONObject(decrypted)
+        PendingOAuthTransaction(
+          platform = SocialPlatformId.valueOf(json.getString("platform")),
+          state = json.getString("state"),
+          codeVerifier = json.getString("codeVerifier"),
+          redirectUri = json.getString("redirectUri"),
+          createdAtMs = json.optLong("createdAtMs", 0L),
+        )
+      }.getOrNull()
     }
   }
 
   @Synchronized
-  fun deleteAllForPlatform(platform: SocialPlatformId) {
-    prefs.edit().remove(keyFor(platform)).apply()
+  fun clearPendingTransactionsForPlatform(platform: SocialPlatformId) {
+    val toRemove =
+      listPendingTransactions()
+        .filter { it.platform == platform }
+        .map { pendingKeyFor(it.state) }
+    if (toRemove.isNotEmpty()) {
+      val editor = prefs.edit()
+      toRemove.forEach { editor.remove(it) }
+      editor.apply()
+    }
   }
 
   private fun encryptString(plainText: String): String {
@@ -126,8 +210,6 @@ class EncryptedTokenVault(private val appContext: Context) {
       keyGenerator.init(spec)
       keyGenerator.generateKey()
     }.getOrElse {
-      // Fallback for JVM test environments without AndroidKeyStore hardware provider:
-      // Generate & store a random 256-bit wrapping key in app-private prefs.
       val existingSalt = prefs.getString(FALLBACK_KEY_PREF, null)
       val keyBytes =
         if (existingSalt != null) {
@@ -143,12 +225,14 @@ class EncryptedTokenVault(private val appContext: Context) {
   }
 
   private fun keyFor(platform: SocialPlatformId): String = "creds_${platform.name.lowercase()}"
+  private fun pendingKeyFor(state: String): String = "$PENDING_PREFIX$state"
 
   companion object {
     private const val PREFS_NAME = "streamvault_secure_tokens"
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "streamvault_oauth_master_key"
     private const val FALLBACK_KEY_PREF = "_vault_wrap_seed"
+    private const val PENDING_PREFIX = "pending_oauth_"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
   }

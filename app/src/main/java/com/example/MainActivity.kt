@@ -77,7 +77,13 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    setIntent(intent)
     handleIncomingIntent(intent)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    viewModel.onAuthBrowserReturned()
   }
 
   private fun handleIncomingIntent(intent: Intent?) {

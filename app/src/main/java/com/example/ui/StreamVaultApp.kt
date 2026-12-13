@@ -419,11 +419,7 @@ fun StreamVaultApp(
             ConnectedAccountsScreen(
               platformAccounts = platformAccounts,
               onStartLogin = viewModel::startPlatformLogin,
-              onSaveClientId = viewModel::setPlatformClientId,
               onDisconnect = viewModel::disconnectPlatform,
-              onOpenInBrowser = { url ->
-                navController.navigate(AppRoute.Browser(initialUrl = url))
-              },
               onShowMessage = viewModel::showMessage,
             )
           }

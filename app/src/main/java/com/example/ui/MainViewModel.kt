@@ -31,6 +31,7 @@ import com.example.platforms.PlatformDownloadCapability
 import com.example.platforms.SocialPlatformId
 import com.example.utils.AppLogger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -216,11 +217,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     _probeState.value = ProbeUiState.Idle
   }
 
-  fun setPlatformClientId(platform: SocialPlatformId, clientId: String) {
-    container.platformAuthManager.setCustomClientId(platform, clientId)
-    _snackMessage.value = "OAuth Client ID saved"
-  }
-
   fun startPlatformLogin(platform: SocialPlatformId): OAuthLaunchResult {
     return container.platformAuthManager.startOfficialLogin(platform)
   }
@@ -230,7 +226,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       try {
         when (val res = container.platformAuthManager.handleOAuthCallback(uri)) {
           is OAuthCallbackResult.Connected -> {
-            _snackMessage.value = "Connected: ${res.accountLabel}"
+            _snackMessage.value = "Connected: ${res.displayName}"
           }
           is OAuthCallbackResult.Failed -> {
             _snackMessage.value = res.reason
@@ -245,9 +241,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun onAuthBrowserReturned() {
+    viewModelScope.launch {
+      delay(300L)
+      val abortedPlatform = container.platformAuthManager.cancelPendingAuthIfAborted()
+      if (abortedPlatform != null) {
+        _snackMessage.value = "${abortedPlatform.name} sign-in cancelled before completion."
+      }
+    }
+  }
+
   fun disconnectPlatform(platform: SocialPlatformId) {
-    container.platformAuthManager.disconnect(platform)
-    _snackMessage.value = "Account disconnected"
+    viewModelScope.launch {
+      try {
+        val result = container.platformAuthManager.disconnect(platform)
+        if (!result.skippedBecauseInProgress) {
+          _snackMessage.value = result.message
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        AppLogger.e("MainViewModel", "Disconnect failed", e)
+        _snackMessage.value = "Disconnect failed: ${e.message ?: e.javaClass.simpleName}"
+      }
+    }
   }
 
   fun refreshPlatformAccounts() {
